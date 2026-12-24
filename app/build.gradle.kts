@@ -23,8 +23,8 @@ android {
         applicationId = "dev.zain.znkeyboard"
         minSdk = 34
         targetSdk = 36
-        versionCode = 86
-        versionName = "1.9.51"
+        versionCode = 87
+        versionName = "1.9.52"
         // ONNX Runtime's native library (18 MB) for 64-bit ARM only: every phone this minSdk runs on.
         ndk {
             abiFilters += listOf("arm64-v8a")
