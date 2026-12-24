@@ -1131,6 +1131,11 @@ class ZnKeyboardInputMethodService : InputMethodService(),
 
     override fun onLayoutTipShown() = KeyboardSettings.saveLayoutTipShown(this)
 
+    /** The English typed with Caps Lock is finished: letters are pinyin again. */
+    override fun onCapsLockReleased() {
+        englishRun = false
+    }
+
     /** The system's language switcher picked one of our subtypes: follow it. */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)

@@ -66,6 +66,8 @@ class ZnKeyboardView @JvmOverloads constructor(
         fun onChineseLayoutSwitchRequested() {}
         /** The first-use hint over that key has been seen. */
         fun onLayoutTipShown() {}
+        /** Caps Lock was turned off, by Shift or by leaving the letters. */
+        fun onCapsLockReleased() {}
         fun onTranslateLanguageMenuRequested()
         /** Hold-space voice input; false when it can't start (the service shows why). */
         fun onVoiceInputStarted(): Boolean
@@ -2271,6 +2273,7 @@ class ZnKeyboardView @JvmOverloads constructor(
                 // The old Off → OneShot → Locked cycle trapped users in caps lock when cancelling Shift.
                 val now = SystemClock.uptimeMillis()
                 val doubleTap = now - lastShiftTapAt <= ViewConfiguration.getDoubleTapTimeout()
+                if (shiftState == ShiftState.Locked) callback?.onCapsLockReleased()
                 shiftState = when {
                     shiftState == ShiftState.Locked -> ShiftState.Off
                     doubleTap && shiftState == ShiftState.Off && !autoShiftActive -> ShiftState.Locked
@@ -2289,6 +2292,7 @@ class ZnKeyboardView @JvmOverloads constructor(
                     LayoutMode.MoreSymbols,
                     LayoutMode.PhonePad -> LayoutMode.Letters
                 }
+                if (shiftState == ShiftState.Locked) callback?.onCapsLockReleased()
                 shiftState = ShiftState.Off
                 requestLayout()
             }
