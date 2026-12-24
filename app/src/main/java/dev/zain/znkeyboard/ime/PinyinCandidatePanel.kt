@@ -31,6 +31,8 @@ class PinyinCandidatePanel(context: Context) : ScrollView(context) {
     init {
         isFillViewport = true
         isVerticalScrollBarEnabled = false
+        // The list ends above the system's own buttons, or the last row sits under them.
+        setPadding(0, 0, 0, context.dp(LanguagePanelView.BOTTOM_DP))
         visibility = View.GONE
         addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
@@ -93,7 +95,7 @@ class PinyinCandidatePanel(context: Context) : ScrollView(context) {
     }
 
     private companion object {
-        const val TEXT_SP = 22f
+        const val TEXT_SP = 23f
         const val ROW_HEIGHT_DP = 52
         const val CELL_PADDING_DP = 12
         const val CELL_MIN_WIDTH_DP = 56

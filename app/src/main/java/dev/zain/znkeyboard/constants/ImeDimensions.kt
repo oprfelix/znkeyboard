@@ -28,7 +28,8 @@ object ImeDimensions {
         STANDARD_ROW_WEIGHT +
         BOTTOM_ROW_WEIGHT
 
-    const val KEY_LABEL_CHARACTER_TEXT_SIZE_SP = 25f
+    const val KEY_LABEL_CHARACTER_TEXT_SIZE_SP = 27f
+    const val KEY_LABEL_LETTER_GROUP_TEXT_SIZE_SP = 21f
     const val KEY_LABEL_NUMBER_TEXT_SIZE_SP = 19f
     const val KEY_LABEL_TOOLBAR_SYMBOL_TEXT_SIZE_SP = 18f
     const val KEY_LABEL_FUNCTION_TEXT_SIZE_SP = 15f
@@ -37,8 +38,8 @@ object ImeDimensions {
     const val KEY_LABEL_SHRINK_STEP_SP = 0.5f
     const val KEY_LABEL_MAX_HEIGHT_FRACTION = 0.56f
     const val KEY_LABEL_HORIZONTAL_INSET_DP = 8f
-    const val LONG_PRESS_HINT_TEXT_SIZE_SP = 8f
-    const val LONG_PRESS_HINT_MAX_HEIGHT_FRACTION = 0.22f
+    const val LONG_PRESS_HINT_TEXT_SIZE_SP = 11f
+    const val LONG_PRESS_HINT_MAX_HEIGHT_FRACTION = 0.26f
 
     const val DEFAULT_KEY_WEIGHT = 1f
     const val EDGE_UPPER_ROW_KEY_WEIGHT = 1.4f
@@ -53,12 +54,17 @@ object ImeDimensions {
     const val TOOLBAR_LABEL_ICON_DP = 17f
     const val TOOLBAR_LABEL_ICON_GAP_DP = 4f
     const val TOOLBAR_TRANSLATE_LABEL_DP = 74f
-    /** Wide enough for 翻译选中. */
-    const val TOOLBAR_TRANSLATE_SELECTION_LABEL_DP = 104f
+    /** Wide enough for 翻译选中, which leaves out the icon. */
+    const val TOOLBAR_TRANSLATE_SELECTION_LABEL_DP = 82f
     const val TOOLBAR_TRANSLATE_LABEL_EN_DP = 92f
-    /** Fits the longest language name, so the button is one width for every language. */
-    const val TOOLBAR_LANGUAGE_CHIP_DP = 92f
-    const val TOOLBAR_LANGUAGE_CHIP_EN_DP = 56f
+    /** Fits the longest short name (印尼), so the button is one width for every language. */
+    const val TOOLBAR_LANGUAGE_CHIP_DP = 52f
+    const val TOOLBAR_LANGUAGE_CHIP_EN_DP = 52f
+    const val TOOLBAR_POLISH_DP = 52f
+    const val TOOLBAR_POLISH_EN_DP = 62f
+    /** The 9-key side column shows this many rows; the half says there are more. */
+    const val NINE_KEY_SIDE_ROWS_SHOWN = 4.5f
+    const val NINE_KEY_SIDE_TEXT_SIZE_SP = 18
     const val REWRITE_TRANSLATE_KEY_WEIGHT = 1.5f
     const val TRANSLATE_CHIP_INSET_DP = 5f
     const val TRANSLATE_CHIP_HEIGHT_FRACTION = 0.76f

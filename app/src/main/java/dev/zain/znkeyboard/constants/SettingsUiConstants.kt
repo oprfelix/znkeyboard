@@ -37,8 +37,10 @@ object SettingsShellDimensions {
     /** The tinted wash behind the title. */
     val WASH_HEIGHT = 340.dp
 
-    /** Extra space so the first and last items can scroll fully clear of the pills. */
+    /** Below the last item. */
     val CONTENT_CLEARANCE = 16.dp
+    /** So the last item scrolls clear of the typing field at the bottom of the home page. */
+    val TRY_BAR_CLEARANCE = 72.dp
 }
 
 object LiquidNavDimensions {

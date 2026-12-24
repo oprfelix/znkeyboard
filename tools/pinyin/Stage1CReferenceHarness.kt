@@ -18,7 +18,7 @@ private fun inputs(file: File) = file.useLines { lines ->
 
 fun main(args: Array<String>) {
     val dictionary = File(args[0]).bufferedReader().use { PinyinDictionary.load(it, PinyinFuzzyRule.DEFAULTS) }
-    File(args[0]).resolveSibling("trade.tsv").bufferedReader().use(dictionary::addWords)
+    File(args[0]).resolveSibling("trade.tsv").bufferedReader().use { dictionary.addWords(it) }
     val model = RandomAccessFile(args[1], "r").use { file ->
         PinyinLanguageModel.load(file.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()))
     }

@@ -1,8 +1,6 @@
 package dev.zain.znkeyboard.ime
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -19,14 +17,13 @@ import android.widget.TextView
 import dev.zain.znkeyboard.R
 import dev.zain.znkeyboard.constants.ImeColors
 import dev.zain.znkeyboard.constants.ImeDimensions
-import kotlin.math.roundToInt
 
 /**
  * Strip laid over the keyboard's toolbar row showing, while composing, a scrollable row of
  * candidates only (or predictions after a commit); the pinyin itself shows in the text. A hint or
- * a label for a list sits in small type above them. It also hosts the target-language
- * choices opened from the round language key. Hidden when it has nothing to show, so the toolbar
- * is usable and the keyboard never changes height. While it shows predictions it pins 翻译
+ * a label for a list sits in small type above them. It also heads
+ * the panels of choices (keyboards, languages) laid over the keys. Hidden when it has nothing to show, so the toolbar
+ * is usable and the keyboard never changes height. While it shows predictions it pins 翻译 and 润色
  * on the right, since it covers the toolbar keys. Candidate views are pooled so typing does not
  * allocate.
  */
@@ -46,20 +43,19 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         /** The bar's offer to translate the text just copied: its button, and its ✕. */
         fun onReadingOfferAccepted() {}
         fun onReadingOfferDismissed() {}
-        fun onTranslateLanguageSelected(index: Int)
         fun onChineseKeyboardSelected(index: Int) {}
-        fun onReadingLanguageSelected(index: Int) {}
         /** The leaf's menu: its keys, and the leaf again to close it. */
         fun onChineseKeyboardMenuRequested() {}
         fun onShareRequested() {}
         fun onToolsSettingsRequested() {}
         fun onToolsMenuClosed() {}
         fun onAgentRewriteRequested()
+        fun onAgentPolishRequested()
         fun onTranslateLanguageMenuRequested()
     }
 
-    /** The pinned 翻译 (code) button. */
-    class Tools(val translateLabel: String, val languageLabel: String, val enabled: Boolean)
+    /** The pinned 翻译 icon and 润色 button. */
+    class Tools(val polishLabel: String, val enabled: Boolean)
 
     var callback: Callback? = null
 
@@ -186,53 +182,32 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         addView(pickerTitle, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(pickerClose, LayoutParams(context.dp(34), context.dp(34)))
     }
-    private val translateLabel = TextView(context).apply {
-        gravity = Gravity.CENTER
-        textSize = 14f
-        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
-        setPadding(context.dp(12), 0, context.dp(10f + TranslateLayers.SLANT_DP).roundToInt(), 0)
-        compoundDrawablePadding = context.dp(ImeDimensions.TOOLBAR_LABEL_ICON_GAP_DP).roundToInt()
-    }
-    /** The lower layer of 翻译's capsule: no badge of its own, as on iOS. */
-    private val languageBadge = TextView(context).apply {
-        gravity = Gravity.CENTER
-        textSize = 14f
-        setPadding(context.dp(8), 0, context.dp(12), 0)
-        setOnClickListener { callback?.onTranslateLanguageMenuRequested() }
-    }
-    private val translateButton = object : LinearLayout(context) {
-        private val layers = TranslateLayers(resources.displayMetrics.density)
-        private val box = RectF()
-
-        init { setWillNotDraw(false) }
-
-        // 翻译 on top, its "/" edge where the language begins.
-        override fun onDraw(canvas: Canvas) {
-            box.set(0f, 0f, width.toFloat(), height.toFloat())
-            layers.draw(canvas, box, languageBadge.left.toFloat(), pressed = isPressed)
-        }
-
-        override fun drawableStateChanged() {
-            super.drawableStateChanged()
-            invalidate()
-        }
+    private val translateButton = toolIcon(R.drawable.ic_translate_24, R.string.ime_help_translate_title) {
+        callback?.onAgentRewriteRequested()
     }.apply {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(translateLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        addView(languageBadge, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        setOnClickListener { callback?.onAgentRewriteRequested() }
         setOnLongClickListener {
             callback?.onTranslateLanguageMenuRequested()
             true
         }
     }
+    private val polishButton = TextView(context).apply {
+        gravity = Gravity.CENTER
+        textSize = 15f
+        includeFontPadding = false
+        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        setPadding(context.dp(11), 0, context.dp(11), 0)
+        setOnClickListener { callback?.onAgentPolishRequested() }
+    }
     private val toolsRow = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(context.dp(6), 0, context.dp(8), 0)
-        // Only 翻译: polishing on its own is no longer offered.
-        addView(translateButton, LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(34)))
+        // Right after a word goes in is when a sentence gets put right or translated.
+        addView(translateButton, LayoutParams(context.dp(TOOL_WIDTH_DP), context.dp(TOOL_HEIGHT_DP)))
+        addView(
+            polishButton,
+            LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(TOOL_HEIGHT_DP)).apply { marginStart = context.dp(6) },
+        )
     }
     /** Candidates (or predictions) and, after a commit, the pinned 翻译. */
     private val mainRow = LinearLayout(context).apply {
@@ -266,7 +241,7 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         )
         mainRow.addView(
             expandButton,
-            LayoutParams(context.dp(EXPAND_WIDTH_DP), context.dp(34)).apply {
+            LayoutParams(context.dp(TOOL_WIDTH_DP), context.dp(TOOL_HEIGHT_DP)).apply {
                 marginStart = context.dp(6)
                 marginEnd = context.dp(8)
             },
@@ -286,6 +261,7 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
     fun applyColors() {
         setBackgroundColor(ImeColors.BACKGROUND)
         expandButton.setColorFilter(ImeColors.TEXT)
+        expandButton.background = toolButtonBackground(ImeColors.KEY, ImeColors.TEXT)
         toolsLeaf.setColorFilter(ImeColors.TEXT)
         toolsKeyboard.setColorFilter(ImeColors.TEXT)
         toolsShare.setColorFilter(ImeColors.TEXT)
@@ -307,12 +283,10 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         offerClose.setTextColor(ImeColors.TEXT)
         offerClose.background = toolBackground()
         composingLabel.setTextColor(ImeColors.DISABLED_TEXT)
-        translateLabel.setTextColor(TranslateLayers.ink())
-        languageBadge.setTextColor(TranslateLayers.ink())
-        // The icon iOS shows on 翻译, before the label.
-        translateLabel.setCompoundDrawablesRelative(labelIcon(R.drawable.ic_translate_24, TranslateLayers.ink()), null, null, null)
-        translateButton.background = null
-        translateButton.invalidate()
+        translateButton.setColorFilter(TranslateLayers.ink())
+        translateButton.background = toolButtonBackground(TranslateLayers.tint(), TranslateLayers.ink())
+        polishButton.setTextColor(TranslateLayers.ink())
+        polishButton.background = toolButtonBackground(TranslateLayers.tint(), TranslateLayers.ink())
         candidateViews.forEachIndexed { index, view -> styleCandidate(view, index == highlightedIndex) }
     }
 
@@ -418,36 +392,25 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
             return
         }
         toolsRow.visibility = View.VISIBLE
-        translateLabel.text = tools.translateLabel
-        languageBadge.text = "${tools.languageLabel} ▾"
+        polishButton.text = tools.polishLabel
         val alpha = if (tools.enabled) 1f else DISABLED_ALPHA
         translateButton.isEnabled = tools.enabled
         translateButton.alpha = alpha
+        polishButton.isEnabled = tools.enabled
+        polishButton.alpha = alpha
     }
 
-    private fun labelIcon(icon: Int, tint: Int = ImeColors.TEXT) = context.tintedDrawable(icon, tint)?.apply {
-        val size = context.dp(ImeDimensions.TOOLBAR_LABEL_ICON_DP).roundToInt()
-        setBounds(0, 0, size, size)
-    }
+    private fun toolButtonBackground(container: Int, content: Int) =
+        ImePressFeedback.roundedBackground(context = context, containerColor = container, contentColor = content)
 
     private fun toolBackground() = GradientDrawable().apply {
         cornerRadius = context.dp(ImeDimensions.KEY_RADIUS_DP.toFloat())
         setColor(ImeColors.FUNCTION)
     }
 
-    /** Lists the target languages in place of candidates until one is picked. */
-    fun renderLanguageChoices(label: String, languages: List<String>, selectedIndex: Int) {
-        renderChoices(Choosing.Language, label, languages, selectedIndex)
-    }
-
-    /** Lists the languages to read a translation in, for the card above the keys. */
-    fun renderReadingLanguageChoices(label: String, languages: List<String>, selectedIndex: Int) {
-        renderChoices(Choosing.ReadingLanguage, label, languages, selectedIndex)
-    }
-
-    /** The header over the keyboard picker, which covers the keys until a keyboard is picked. */
-    fun renderKeyboardPicker(title: String) {
-        choosing = Choosing.Keyboard
+    /** The header over a panel of choices (keyboards, languages), which covers the keys until one is picked. */
+    fun renderPanelHeader(title: String) {
+        choosing = Choosing.Panel
         showTools(null)
         fixButton.visibility = View.GONE
         editButton.visibility = View.GONE
@@ -457,16 +420,6 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         scroller.visibility = View.GONE
         pickerTitle.text = title
         pickerHeader.visibility = View.VISIBLE
-    }
-
-    private fun renderChoices(kind: Choosing, label: String, items: List<String>, selectedIndex: Int) {
-        choosing = kind
-        highlightedIndex = selectedIndex
-        showTools(null)
-        fixButton.visibility = View.GONE
-        editButton.visibility = View.GONE
-        expandButton.visibility = View.GONE
-        show(label, items)
     }
 
     private fun show(label: String, items: List<String>) {
@@ -486,14 +439,7 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
                 includeFontPadding = false
                 minWidth = context.dp(CANDIDATE_MIN_WIDTH_DP)
                 setPadding(context.dp(14), 0, context.dp(14), 0)
-                setOnClickListener {
-                    when (choosing) {
-                        Choosing.Language -> callback?.onTranslateLanguageSelected(index)
-                        Choosing.Keyboard -> callback?.onChineseKeyboardSelected(index)
-                        Choosing.ReadingLanguage -> callback?.onReadingLanguageSelected(index)
-                        Choosing.Tools, null -> callback?.onPinyinCandidateSelected(index)
-                    }
-                }
+                setOnClickListener { callback?.onPinyinCandidateSelected(index) }
                 setOnLongClickListener {
                     if (choosing == null) callback?.onPinyinCandidateLongPressed(index)
                     choosing == null
@@ -540,13 +486,16 @@ class PinyinCandidateBar(context: Context) : LinearLayout(context) {
         view.setPadding(left, top, right, bottom)
     }
 
-    private enum class Choosing { Language, Keyboard, ReadingLanguage, Tools }
+    private enum class Choosing { Panel, Tools }
 
     private companion object {
         const val DISABLED_ALPHA = 0.45f
-        const val CANDIDATE_TEXT_SP = 20f
+        const val CANDIDATE_TEXT_SP = 22f
         const val COMPOSING_TEXT_SP = 13f
         const val EXPAND_WIDTH_DP = 56
+        /** 翻译, 润色 and the arrow share one size, big enough for a thumb. */
+        const val TOOL_WIDTH_DP = 46
+        const val TOOL_HEIGHT_DP = 38
         const val OFFER_CLOSE_WIDTH_DP = 44
         const val TOOLS_LEAF_WIDTH_DP = 44
         const val EDIT_TEXT_SP = 20f

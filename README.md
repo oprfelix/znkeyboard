@@ -83,9 +83,9 @@ Turn the keyboard into *your* keyboard. Add and arrange extra shortcut rows from
 
 ### ⌨️ A real keyboard, done right
 - Custom high‑performance typing `View` (not a WebView, not Compose on the hot path) with press feedback tuned to feel like a stock key.
-- The symbols key reads **!?#** (digits already sit in the number row above the letters).
+- **Long press** q–p for 1–0, the comma for ？ and the period for ！; long press 中/英 to switch between the full keyboard and 9 keys.
 - Gboard‑style **spacebar cursor dragging** for precise caret movement, with a haptic tick per character.
-- **Material You theme** that follows your wallpaper and light/dark mode, or a true-black **Classic black** theme. Adjustable key height (extra rows add to the keyboard instead of shrinking keys), space below the keys, and optional filled modifier keys.
+- **Charcoal and gold theme** by default (light and dark), a **Material You** theme that follows your wallpaper, or a true-black **Classic black** theme. Adjustable key height (extra rows add to the keyboard instead of shrinking keys), space below the keys, and optional filled modifier keys.
 - Selection‑aware deletion and correct editor‑action handling (`Done`, `Go`, `Next`, `Search`, `Send`, etc.).
 - **Password-encrypted backup & restore** for settings, clipboard history, learned typing, and configured API credentials.
 

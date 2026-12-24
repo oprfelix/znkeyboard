@@ -25,6 +25,8 @@ object PinyinEngine {
         val parts: List<Candidate>? = null,
         val spelling: String? = null,
         val id: Int = -1,
+        /** Found by its initials and on the everyday list; see [addInitialWords]. */
+        val everyday: Boolean = false,
     )
 
     const val SEPARATOR = '\''
@@ -34,6 +36,7 @@ object PinyinEngine {
     private const val INITIAL_WORDS_LIMIT = 6
     private const val MIN_BEFORE_INITIALS = 3
     private const val MAX_BEFORE_INITIALS = 5
+    private const val EVERYDAY_INITIALS_AT = 4
     private const val MIN_LETTERS_NEAR_TOP = 3
     private const val MAX_CANDIDATES = 80
     private const val FULL_MATCH_LIMIT = 30
@@ -329,13 +332,21 @@ object PinyinEngine {
         val found = dictionary.scoredMatches(pieces, INITIAL_WORDS_LIMIT)
             .sortedBy { SentenceDecoder.wordCostAfter(it, before, dictionary) }
             .map { it.word }
-        return found.map { Candidate(it.text, input.length, it.syllables, id = it.id) }
+        return found.map { Candidate(it.text, input.length, it.syllables, id = it.id, everyday = it.everyday) }
     }
 
     private fun addInitialWords(input: String, words: List<Candidate>, initialCandidates: List<Candidate>, wholePinyin: Boolean, hasLanguageModel: Boolean): List<Candidate> {
         val added = initialCandidates.filter { candidate -> words.none { it.text == candidate.text } }
         if (added.isEmpty()) return words
         if (wholePinyin) {
+            // wa is 哇 but also 晚安: the best everyday word comes after the first few characters,
+            // not after all of them.
+            val everyday = added.firstOrNull { it.everyday }
+            if (input.length == 2 && words.size > EVERYDAY_INITIALS_AT && everyday != null) {
+                val near = words.subList(0, EVERYDAY_INITIALS_AT) + everyday + words.subList(EVERYDAY_INITIALS_AT, words.size)
+                val at = near.indexOfFirst { it.consumed < input.length }.let { if (it < 0) near.size else it }
+                return near.subList(0, at) + added.filter { it !== everyday } + near.subList(at, near.size)
+            }
             val at = words.indexOfFirst { it.consumed < input.length }.let { if (it < 0) words.size else it }
             return words.subList(0, at) + added + words.subList(at, words.size)
         }

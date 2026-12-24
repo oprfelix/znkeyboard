@@ -278,7 +278,8 @@ object SentenceDecoder {
             logP = ln(keep * exp(logP) + personal)
         }
         // Trade words are rarer on the web than in this keyboard's users' messages.
-        if (match.word.trade) logP = minOf(logP + TRADE_BONUS, 0f)
+        val bonus = maxOf(if (match.word.trade) TRADE_BONUS else 0f, if (match.word.everyday) EVERYDAY_BONUS else 0f)
+        if (bonus > 0f) logP = minOf(logP + bonus, 0f)
         return LM_WORD_COST - LM_WEIGHT * logP
     }
 
@@ -445,6 +446,11 @@ object SentenceDecoder {
     }
 
     private const val TRADE_BONUS = 2.5f
+    /**
+     * Less than trade words get: the language model has read more chat than trade, and more would
+     * put these ahead of common words (时间, 手机) for the same initials.
+     */
+    private const val EVERYDAY_BONUS = 1.5f
     private const val MAX_INPUT = 60
     private const val MAX_NINE_KEY_WORD_DIGITS = 24
     private const val MAX_CACHE = 20_000

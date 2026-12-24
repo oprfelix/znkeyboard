@@ -332,13 +332,13 @@ fun main(args: Array<String>) {
 
     // English words: first when the letters can't be whole pinyin, after the best Chinese otherwise.
     run {
-        val english = EnglishWords(listOf("hello", "time", "iPhone", "the"))
+        val english = EnglishWords(listOf("hello", "time", "iPhone", "to"))
         val chinese = listOf(PinyinEngine.Candidate("时么", 4, listOf("shi", "me")))
         fun texts(input: String) = english.merge(input, chinese, fuzzy).map { it.text }
         check("not pinyin comes first", texts("hello") == listOf("hello", "时么"), texts("hello").toString())
         check("also pinyin comes second", texts("time") == listOf("时么", "time"), texts("time").toString())
         check("shown as written", texts("iphone").first() == "iPhone", texts("iphone").toString())
-        check("short words stay out", texts("the") == listOf("时么"), texts("the").toString())
+        check("short words stay out", texts("to") == listOf("时么"), texts("to").toString())
         check("unknown letters add nothing", texts("zzzz") == listOf("时么"), texts("zzzz").toString())
         check("nothing to go after", english.merge("time", emptyList(), fuzzy).map { it.text } == listOf("time"), "")
         english.picked("time")

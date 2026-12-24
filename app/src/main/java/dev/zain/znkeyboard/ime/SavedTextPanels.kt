@@ -214,6 +214,8 @@ class HelpPanelView(context: Context) : SavedTextPanel(context, SavedTextTab.Hel
         val cards = listOf(
             Triple(R.drawable.ic_toolbar_clipboard_24, R.string.ime_help_read_title, R.string.ime_help_read_body),
             Triple(R.drawable.ic_translate_24, R.string.ime_help_translate_title, R.string.ime_help_translate_body),
+            Triple(R.drawable.ic_polish_24, R.string.ime_help_polish_title, R.string.ime_help_polish_body),
+            Triple(R.drawable.ic_keyboard_24, R.string.ime_help_keys_title, R.string.ime_help_keys_body),
         )
         cards.forEachIndexed { index, (icon, title, body) ->
             column.addView(helpCard(icon, title, body), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(6) })

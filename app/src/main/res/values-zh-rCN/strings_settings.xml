@@ -5,7 +5,7 @@
     <string name="layout_key_height">按键高度</string>
     <string name="layout_bottom_space">键盘底部留白</string>
     <string name="layout_modifier_bg_title">功能键底色</string>
-    <string name="layout_modifier_bg_desc">给 Shift、删除、!?# 和 中/英 键加上底色。关闭后键盘看起来更轻盈。</string>
+    <string name="layout_modifier_bg_desc">给 Shift、删除、123 和 中/英 键加上底色。关闭后键盘看起来更轻盈。</string>
     <string name="backup_exported">已导出加密备份</string>
     <string name="backup_export_failed">无法导出设置</string>
     <string name="backup_restored">备份已恢复（%1$d 条剪贴板记录）</string>
@@ -116,7 +116,7 @@
     <string name="try_it">试一试</string>
     <string name="try_it_placeholder">在这里打字，感受一下</string>
     <string name="feel_title">手感</string>
-    <string name="feel_summary">振动、按键气泡、自动大写、双空格句号、数字行</string>
+    <string name="feel_summary">振动、按键气泡、自动大写、双空格句号</string>
     <string name="feel_haptics">按键振动</string>
     <string name="feel_haptics_desc">按键生效时轻轻一振。跟随系统的键盘振动设置。</string>
     <string name="feel_popup">按键气泡</string>
@@ -280,7 +280,7 @@
     <string name="ime_help_read_body">在聊天里长按对方的外文消息，点「复制」，回到输入框，点键盘上出现的「翻译」提示条。译文只给你看，不会打进输入框。提示条关掉了，也可以点下面的按钮翻译。</string>
     <string name="ime_help_read_button">翻译剪贴板里的外文</string>
     <string name="ime_help_translate_title">翻译</string>
-    <string name="ime_help_translate_body">打好中文，点「翻译」（旁边是要翻译成的语言），看过译文点「应用」。点语言标记或长按「翻译」可以换语言。</string>
+    <string name="ime_help_translate_body">打好中文，点「翻译」（旁边是要翻译成的语言），看过译文点「应用」。点旁边的语言可以换语言，也可以选风格：日常、商务、礼貌、简洁。</string>
     <string name="ime_tools_settings">设置</string>
     <string name="ime_clipboard_save_phrase">存为常用语</string>
     <string name="ime_phrase_saved">已存为常用语</string>
@@ -299,8 +299,6 @@
     <string name="chinese_keyboard_nine">九宫格</string>
     <string name="chinese_keyboard_stroke">笔画</string>
     <string name="chinese_keyboard_desc">九宫格：按数字键打拼音，左边一列可以选拼音，上滑数字键输入数字。笔画：按横竖撇点折，不确定的笔画用＊代替。九宫格右侧的「笔画/拼音」键可以随时切换。英文始终用全键盘。</string>
-    <string name="feel_number_row">数字行</string>
-    <string name="feel_number_row_desc">在字母上方显示一排数字。关闭后数字显示在第一排字母的右上角，长按输入，字母键会变高。</string>
     <string name="reading_menu_label">ZnKeyboard 翻译</string>
     <string name="reading_translate_to">翻译为</string>
     <string name="reading_close">关闭</string>
@@ -325,4 +323,31 @@
     <string name="pinyin_rerank_desc">用手机上的语言模型给整句候选重新排序，不联网；会多占一些内存和电量。</string>
     <string name="pinyin_rerank_stats">已排序 %1$d 次按键，平均每次 %2$.1f 毫秒</string>
     <string name="voice_needs_gemini">在「AI 服务」里填好 Gemini API Key 后自动开启。</string>
+    <string name="theme_charcoal">炭黑金</string>
+    <string name="theme_charcoal_desc">炭黑配香槟金，和 iPhone 版一致，跟随系统浅色/深色模式。</string>
+    <string name="home_ready">已就绪 · %1$s</string>
+    <string name="home_no_key_title">还没配置 API Key</string>
+    <string name="home_no_key_detail">翻译和润色要连接 AI 服务</string>
+    <string name="home_no_key_action">去配置</string>
+    <string name="home_settings">设置与关于</string>
+    <string name="home_tile_ai">AI 服务</string>
+    <string name="home_tile_ai_none">还没填写 API Key</string>
+    <string name="home_tile_pinyin">中文拼音</string>
+    <string name="home_tile_pinyin_value">模糊音 %1$d 组</string>
+    <string name="home_tile_phrases">常用语</string>
+    <string name="home_tile_phrases_value">%1$d 条</string>
+    <string name="home_tile_typing">手感与外观</string>
+    <string name="home_tile_typing_value">%1$s · 键高 %2$d%%</string>
+    <string name="home_try">切到 ZnKeyboard，打几个字试试</string>
+    <string name="home_layout_tip">打字时长按键盘上的「中/英」，也可以切换全键盘和九宫格。</string>
+    <string name="translate_style">风格</string>
+    <string name="style_auto">自动</string>
+    <string name="style_casual">日常</string>
+    <string name="style_business">商务</string>
+    <string name="style_polite">礼貌</string>
+    <string name="style_concise">简洁</string>
+    <string name="ime_help_polish_title">润色</string>
+    <string name="ime_help_polish_body">打字太急、句子不顺时，点「润色」，会改好错字、漏字、语序和标点，不翻译，也不改变你的语气。看过结果点「应用」。</string>
+    <string name="ime_help_keys_title">长按</string>
+    <string name="ime_help_keys_body">长按 q 到 p 输入 1 到 0，长按逗号输入？，长按句号输入！。长按「中/英」切换全键盘和九宫格，长按空格移动光标。</string>
 </resources>

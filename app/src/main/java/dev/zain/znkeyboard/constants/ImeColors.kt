@@ -15,12 +15,14 @@ import androidx.core.graphics.ColorUtils
  */
 object ImeColors {
     enum class Style(val id: String, val label: String) {
+        /** The iOS app's look: charcoal and champagne gold, light and dark. */
+        Charcoal("charcoal", "Charcoal"),
         MaterialYou("material_you", "Material You"),
         ClassicBlack("classic_black", "Classic black"),
         ;
 
         companion object {
-            fun fromId(id: String?): Style = entries.firstOrNull { it.id == id } ?: MaterialYou
+            fun fromId(id: String?): Style = entries.firstOrNull { it.id == id } ?: Charcoal
         }
     }
 
@@ -55,15 +57,19 @@ object ImeColors {
     var ACCENT = Color.rgb(48, 172, 226)
         private set
 
+    /** What 翻译 and 润色 are tinted with in the charcoal theme; null keeps their blue. */
+    var AI_WASH: Int? = null
+        private set
+
     // Ink blue for the round target-language key; fixed so it reads the same in every theme.
     val TRANSLATE_BADGE = Color.rgb(35, 64, 128)
     val ON_TRANSLATE_BADGE = Color.WHITE
-    /** A blue wash over the theme's background, so the translation stands apart from the keys. */
+    /** A wash over the theme's background, so the translation stands apart from the keys. */
     val READING_CARD: Int
         get() = ColorUtils.blendARGB(
             BACKGROUND,
-            TRANSLATE_BADGE,
-            if (ColorUtils.calculateLuminance(BACKGROUND) > 0.5) 0.12f else 0.35f,
+            AI_WASH ?: TRANSLATE_BADGE,
+            if (ColorUtils.calculateLuminance(BACKGROUND) > 0.5) 0.12f else if (AI_WASH != null) 0.18f else 0.35f,
         )
 
     // Space key while it records speech: the familiar recording red, fixed across themes.
@@ -91,11 +97,40 @@ object ImeColors {
     fun apply(context: Context, style: Style): String {
         val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+        AI_WASH = null
         when (style) {
+            Style.Charcoal -> applyCharcoal(dark)
             Style.ClassicBlack -> applyClassic(context)
             Style.MaterialYou -> if (dark) applyDynamicDark(context) else applyDynamicLight(context)
         }
         return listOf(style.id, IS_DARK, ACCENT, KEY, BACKGROUND).joinToString(":")
+    }
+
+    private fun applyCharcoal(dark: Boolean) {
+        IS_DARK = dark
+        BACKGROUND = if (dark) Color.rgb(27, 27, 28) else Color.rgb(230, 227, 221)
+        TEXT = if (dark) Color.rgb(245, 243, 239) else Color.rgb(28, 28, 30)
+        KEY = if (dark) Color.rgb(60, 59, 58) else Color.WHITE
+        KEY_DARK = if (dark) Color.rgb(48, 47, 46) else Color.rgb(246, 244, 240)
+        FUNCTION = if (dark) Color.rgb(43, 42, 41) else Color.rgb(211, 206, 197)
+        FUNCTION_DARK = if (dark) Color.rgb(38, 37, 36) else Color.rgb(241, 238, 232)
+        ACCENT = if (dark) Color.rgb(208, 177, 131) else Color.rgb(122, 90, 40)
+        AI_WASH = ACCENT
+        ACTION = if (dark) Color.rgb(208, 177, 131) else Color.rgb(28, 28, 30)
+        ON_ACTION = if (dark) Color.rgb(28, 28, 30) else Color.rgb(232, 211, 171)
+        SELECTED = if (dark) Color.rgb(84, 74, 58) else Color.rgb(226, 209, 178)
+        ON_SELECTED = TEXT
+        BORDER = if (dark) Color.rgb(64, 62, 59) else Color.rgb(208, 203, 194)
+        DIVIDER = BORDER
+        AI_LOADING_SURFACE = FUNCTION
+        PREVIEW = if (dark) Color.rgb(80, 78, 75) else Color.WHITE
+        MUTED_TEXT = if (dark) Color.rgb(222, 218, 211) else Color.rgb(62, 60, 57)
+        DISABLED_TEXT = withAlpha(TEXT, 0.42f)
+        PLACEHOLDER_TEXT = if (dark) Color.rgb(165, 161, 154) else Color.rgb(110, 106, 99)
+        SECTION_TEXT = PLACEHOLDER_TEXT
+        SECONDARY_TEXT = PLACEHOLDER_TEXT
+        TAG_TEXT = ACCENT
+        ERROR_TEXT = if (dark) Color.rgb(255, 138, 128) else Color.rgb(179, 38, 30)
     }
 
     private fun applyClassic(context: Context) {

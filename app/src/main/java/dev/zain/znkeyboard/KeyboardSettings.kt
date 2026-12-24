@@ -9,6 +9,7 @@ import dev.zain.znkeyboard.constants.AgentDefaults
 import dev.zain.znkeyboard.constants.ImeColors
 import dev.zain.znkeyboard.constants.KeyboardDefaults
 import dev.zain.znkeyboard.constants.TranslateLanguage
+import dev.zain.znkeyboard.constants.TranslateStyle
 import dev.zain.znkeyboard.ime.ClipboardHistoryStore
 import dev.zain.znkeyboard.ime.PinyinLearningStore
 import dev.zain.znkeyboard.pinyin.PinyinFuzzyRule
@@ -53,7 +54,6 @@ object KeyboardSettings {
     private const val KEY_ADAPTIVE_TOUCH_ENABLED = "adaptive_touch_enabled"
     private const val KEY_KEY_HAPTICS_ENABLED = "key_haptics_enabled"
     private const val KEY_KEY_PREVIEW_ENABLED = "key_preview_enabled"
-    private const val KEY_NUMBER_ROW_ENABLED = "number_row_enabled"
     private const val KEY_AUTO_CAPITALIZE_ENABLED = "auto_capitalize_enabled"
     private const val KEY_DOUBLE_SPACE_PERIOD_ENABLED = "double_space_period_enabled"
     private const val KEY_PINYIN_MODE_ENABLED = "pinyin_mode_enabled"
@@ -85,6 +85,8 @@ object KeyboardSettings {
     private const val KEY_AGENT_REASONING_MODE = "agent_reasoning_mode"
     private const val KEY_AGENT_REASONING_TEXT_ENABLED = "agent_reasoning_text_enabled"
     private const val KEY_AGENT_TRANSLATE_TARGET = "agent_translate_target"
+    private const val KEY_TRANSLATE_STYLE = "translate_style"
+    private const val KEY_LAYOUT_TIP_SHOWN = "layout_tip_shown"
     private const val KEY_READING_TARGET = "reading_target"
     private const val KEY_AGENT_PROVIDERS_MIGRATED = "agent_providers_migrated_v3"
     private const val KEY_SECOND_ROW_CLIPBOARD_MIGRATED = "second_row_clipboard_migrated"
@@ -232,8 +234,6 @@ object KeyboardSettings {
     fun saveKeyHapticsEnabled(context: Context, enabled: Boolean) = saveFlag(context, KEY_KEY_HAPTICS_ENABLED, enabled)
     fun readKeyPreviewEnabled(context: Context) = readFlag(context, KEY_KEY_PREVIEW_ENABLED, true)
     /** The row of digits above the letters; off puts them in the top row's corners (long press). */
-    fun readNumberRowEnabled(context: Context) = readFlag(context, KEY_NUMBER_ROW_ENABLED, true)
-    fun saveNumberRowEnabled(context: Context, enabled: Boolean) = saveFlag(context, KEY_NUMBER_ROW_ENABLED, enabled)
     fun saveKeyPreviewEnabled(context: Context, enabled: Boolean) = saveFlag(context, KEY_KEY_PREVIEW_ENABLED, enabled)
     fun readAutoCapitalizeEnabled(context: Context) = readFlag(context, KEY_AUTO_CAPITALIZE_ENABLED, true)
     fun saveAutoCapitalizeEnabled(context: Context, enabled: Boolean) = saveFlag(context, KEY_AUTO_CAPITALIZE_ENABLED, enabled)
@@ -820,6 +820,23 @@ object KeyboardSettings {
             .apply()
     }
 
+    /** How a translation to send sounds. */
+    fun readTranslateStyle(context: Context): TranslateStyle = TranslateStyle.fromId(
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_TRANSLATE_STYLE, null),
+    )
+
+    fun saveTranslateStyle(context: Context, style: TranslateStyle) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_TRANSLATE_STYLE, style.id).apply()
+    }
+
+    /** The bubble that says holding 中/英 switches between the full and 9-key keyboards. */
+    fun readLayoutTipShown(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_LAYOUT_TIP_SHOWN, false)
+
+    fun saveLayoutTipShown(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_LAYOUT_TIP_SHOWN, true).apply()
+    }
+
     /** Language selected text is translated into to read it. Stored as its code. */
     fun readReadingTarget(context: Context): TranslateLanguage {
         val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1003,6 +1020,7 @@ object KeyboardSettings {
                         "rewrite",
                         JSONObject()
                             .put("enabled", readAgentModeEnabled(context))
+                            .put("translateStyle", readTranslateStyle(context).id)
                             .put("providerType", readAgentProviderType(context).id)
                             .put("apiBaseUrl", readAgentApiBaseUrl(context))
                             .put("model", readAgentModel(context, AgentProviderType.OpenAiCompatible))
@@ -1132,6 +1150,7 @@ object KeyboardSettings {
         saveSecondRowButtonIds(context, secondRowButtons)
         saveKeyboardRowOrder(context, rowOrder)
         saveAgentModeEnabled(context, rewrite.optBoolean("enabled", readAgentModeEnabled(context)))
+        if (rewrite.has("translateStyle")) saveTranslateStyle(context, TranslateStyle.fromId(rewrite.optString("translateStyle")))
         saveAgentProviderType(context, providerType)
         saveAgentApiBaseUrl(context, rewrite.optString("apiBaseUrl", readAgentApiBaseUrl(context)))
         saveAgentModel(

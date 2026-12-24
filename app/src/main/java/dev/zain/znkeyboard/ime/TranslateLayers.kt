@@ -9,10 +9,10 @@ import androidx.core.graphics.ColorUtils
 import dev.zain.znkeyboard.constants.ImeColors
 
 /**
- * 翻译 and its language as two layers, as on iOS: a quiet blue capsule is the lower layer (the
- * language), and 翻译 lies on it in a stronger blue whose right edge slants like "/", casting a
- * soft shadow onto the language. The capsule's round ends follow the keyboard's corners. The blue
- * is fixed, not the theme's accent, so both apps look the same.
+ * 翻译 and its language as two layers, as on iOS: a quiet capsule is the lower layer (the
+ * language), and 翻译 lies on it in a stronger tone whose right edge slants like "/", casting a
+ * soft shadow onto the language. The capsule's round ends follow the keyboard's corners. The color
+ * is gold in the charcoal theme and a fixed blue in the others.
  */
 class TranslateLayers(private val density: Float) {
     private val capsule = Path()
@@ -57,10 +57,13 @@ class TranslateLayers(private val density: Float) {
 
         private fun isLight() = ColorUtils.calculateLuminance(ImeColors.BACKGROUND) > 0.5
 
-        /** The blue both layers are washed with: iOS's system blue. */
-        fun blue(): Int = if (isLight()) Color.rgb(0, 122, 255) else Color.rgb(10, 132, 255)
+        /** What both layers are washed with: the theme's gold, or a fixed blue in the other themes. */
+        fun blue(): Int = ImeColors.AI_WASH ?: if (isLight()) Color.rgb(0, 122, 255) else Color.rgb(10, 132, 255)
+
+        /** A quiet container for the other AI buttons (润色). */
+        fun tint(): Int = ColorUtils.blendARGB(ImeColors.BACKGROUND, blue(), if (isLight()) 0.16f else 0.24f)
 
         /** Text and icons on the capsule. */
-        fun ink(): Int = if (isLight()) Color.rgb(0, 110, 230) else Color.rgb(64, 156, 255)
+        fun ink(): Int = ImeColors.AI_WASH ?: if (isLight()) Color.rgb(0, 110, 230) else Color.rgb(64, 156, 255)
     }
 }

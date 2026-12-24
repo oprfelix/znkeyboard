@@ -59,7 +59,7 @@ internal fun KeyboardLayoutSection() {
             }
         }
         Text(
-            text = stringResource(R.string.chinese_keyboard_desc),
+            text = stringResource(R.string.home_layout_tip),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -75,7 +75,7 @@ private fun layoutName(option: ChineseKeyboard) = when (option) {
 
 @Composable
 private fun RowScope.LayoutCard(option: ChineseKeyboard, selected: Boolean, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = ZnKeyboardColors.Accent
     val shape = RoundedCornerShape(18.dp)
     Surface(
         shape = shape,

@@ -11,7 +11,7 @@ fun main(args: Array<String>) {
     val model = RandomAccessFile(lm, "r").use { PinyinLanguageModel.load(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length())) }
     val dictionary = File(dict).bufferedReader().use { PinyinDictionary.load(it, emptySet()) }
     dictionary.languageModel = model
-    File(dict).resolveSibling("trade.tsv").bufferedReader().use(dictionary::addWords)
+    File(dict).resolveSibling("trade.tsv").bufferedReader().use { dictionary.addWords(it) }
     class Case(val text: String, val input: String, val weight: Double)
     val all = File(dict).readLines().map { it.split('\t') }
         .filter { it[0].length in 2..4 && it[1].split(' ').size == it[0].length }

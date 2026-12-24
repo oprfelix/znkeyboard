@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -49,6 +50,9 @@ import dev.zain.znkeyboard.constants.SettingsUiDimensions
 
 /** True inside a [SettingsGroup]: sections then draw no card of their own and share the group's. */
 internal val LocalSettingsGrouped = staticCompositionLocalOf { false }
+
+/** True on a page about one thing, whose sections are always open. */
+internal val LocalSettingsOpen = compositionLocalOf { false }
 
 /** Where a grouped row's divider starts: past the icon tile, under the text, as on iOS. */
 private val GROUP_DIVIDER_INSET = SettingsUiDimensions.ROW_HORIZONTAL_PADDING +
@@ -105,7 +109,7 @@ internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable Co
     }
 }
 
-private val CARD_SHADOW_COLOR = Color(0x331E2A5A)
+private val CARD_SHADOW_COLOR = Color(0x332A2418)
 
 /** A row's icon: the accent glyph on a pale accent tile. */
 @Composable
@@ -161,7 +165,10 @@ internal fun CollapsibleSettingsSection(
     verticalSpacing: androidx.compose.ui.unit.Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    // On a page of its own there is nothing to fold away.
+    val alwaysOpen = LocalSettingsOpen.current
+    var opened by rememberSaveable(title) { mutableStateOf(false) }
+    val expanded = alwaysOpen || opened
     // The chevron points right, as on iOS, and turns down once open.
     val chevronRotation by animateFloatAsState(if (expanded) -90f else 180f, label = "chevron")
     val body = @Composable {
@@ -169,7 +176,7 @@ internal fun CollapsibleSettingsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .then(if (alwaysOpen) Modifier else Modifier.clickable { opened = !opened })
                     .padding(
                         horizontal = SettingsUiDimensions.ROW_HORIZONTAL_PADDING,
                         vertical = SettingsUiDimensions.ROW_VERTICAL_PADDING,
@@ -182,7 +189,7 @@ internal fun CollapsibleSettingsSection(
                     subtitle = summary.takeUnless { expanded || it.isBlank() },
                     modifier = Modifier.weight(1f),
                 )
-                Icon(
+                if (!alwaysOpen) Icon(
                     painter = painterResource(R.drawable.ic_chevron_left_24),
                     contentDescription = stringResource(if (expanded) R.string.action_collapse else R.string.action_expand),
                     tint = ZnKeyboardColors.Muted.copy(alpha = 0.7f),

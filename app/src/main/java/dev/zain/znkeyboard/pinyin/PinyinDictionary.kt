@@ -33,13 +33,16 @@ class PinyinDictionary private constructor(
     }
 
     private fun requireWritable() { check(!readOnly) { "A dictionary snapshot is read-only" } }
-    class Row(val text: String, val syllables: List<String>, val weight: Long, val id: Int)
+    class Row(val text: String, val syllables: List<String>, val weight: Long, val id: Int, val list: WordList? = null)
+
+    /** The lists loaded beside dict.tsv; the sentence decoder favours the words on them. */
+    enum class WordList { Trade, Everyday }
 
     /** One typed piece: a whole syllable that must match exactly, or the start of one. */
     data class Piece(val text: String, val isPrefix: Boolean)
 
     /** A dictionary word: its text and raw pinyin, one syllable per character; [id] is -1 for built words. */
-    class Word(val text: String, val syllables: List<String>, val id: Int = -1, val trade: Boolean = false)
+    class Word(val text: String, val syllables: List<String>, val id: Int = -1, val trade: Boolean = false, val everyday: Boolean = false)
 
     /**
      * A word found for typed pieces: [score] is what it ranks by (log weight plus learning),
@@ -57,11 +60,14 @@ class PinyinDictionary private constructor(
         val syllables: Array<String>,
         val raw: List<String>,
         val rank: Int,
-        val base: Float,
+        /** Raised only while the word lists load, before the base is sealed. */
+        var base: Float,
         val id: Int,
     ) {
         /** On the trade word list, which the sentence decoder favours a little. */
         var trade = false
+        /** On the list of what people say to friends and family. */
+        var everyday = false
     }
 
     /** Shared by shallow dictionary views; each cache is initialized once under this monitor. */
@@ -200,14 +206,17 @@ class PinyinDictionary private constructor(
         return SentenceDecoder.Context(last.toString(), id)
     }
 
-    /** Reads the trade word list: words already here are marked as trade words, others added. */
-    @Synchronized fun addWords(reader: BufferedReader) {
+    /**
+     * Reads a word list: words already here are marked as on [list], others added. An everyday
+     * word gets at least its list's weight, as the dictionary counts some common ones (打车) as rare.
+     */
+    @Synchronized fun addWords(reader: BufferedReader, list: WordList = WordList.Trade) {
         requireWritable()
         check(!baseSealed.get()) { "Base dictionary is sealed after a snapshot is published" }
         val rows = ArrayList<Row>()
         reader.forEachLine { line ->
             val columns = line.split('\t')
-            if (columns.size == 3) rows += Row(columns[0], Collections.unmodifiableList(ArrayList(columns[1].split(' '))), columns[2].toLongOrNull() ?: 1L, -1)
+            if (columns.size == 3) rows += Row(columns[0], Collections.unmodifiableList(ArrayList(columns[1].split(' '))), columns[2].toLongOrNull() ?: 1L, -1, list)
         }
         extraRows += rows
         indexExtras(rows)
@@ -217,13 +226,19 @@ class PinyinDictionary private constructor(
     private fun indexExtras(extras: List<Row>) {
         for (row in extras) {
             if (row.syllables.any { it !in rawSyllables }) continue
+            val base = ln(row.weight.coerceAtLeast(1L).toFloat())
+            val everyday = row.list == WordList.Everyday
             val known = exactMatch(row.text, row.syllables)
             if (known != null) {
-                known.trade = true
+                if (everyday) known.everyday = true else known.trade = true
+                if (everyday && base > known.base) {
+                    known.base = base
+                    reposition(known)
+                }
                 continue
             }
-            val entry = newEntry(row.text, row.syllables, rows.size + extraRank++, ln(row.weight.coerceAtLeast(1L).toFloat()), -1)
-            entry.trade = true
+            val entry = newEntry(row.text, row.syllables, rows.size + extraRank++, base, -1)
+            if (everyday) entry.everyday = true else entry.trade = true
             index(entry)
             reposition(entry)
         }
@@ -504,7 +519,7 @@ class PinyinDictionary private constructor(
     }
 
     private fun reposition(entry: Entry) {
-        // Trade rows are installed before a base is sealed; learning never reaches this path.
+        // Word lists are installed before a base is sealed; learning never reaches this path.
         exact[exactKey(entry)]?.sortWith(BASE_FIRST)
         byInitials[initialsKey(entry)]?.sortWith(BASE_FIRST)
         if (entry.text.length > 1) byFirstChar[entry.text[0]]?.sortWith(BASE_FIRST)
@@ -712,7 +727,7 @@ class PinyinDictionary private constructor(
         }
     }
 
-    private fun word(entry: Entry) = Word(entry.text, entry.raw, entry.id, entry.trade)
+    private fun word(entry: Entry) = Word(entry.text, entry.raw, entry.id, entry.trade, entry.everyday)
 
     /** Raw initials each piece may start with; only n = l can change a first letter. */
     private fun initialsKeys(pieces: List<Piece>): List<String> {

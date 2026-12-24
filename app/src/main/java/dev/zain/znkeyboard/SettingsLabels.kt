@@ -72,6 +72,7 @@ internal fun translateLanguageName(language: TranslateLanguage): String = when (
 @Composable
 internal fun themeLabel(style: ImeColors.Style): String = stringResource(
     when (style) {
+        ImeColors.Style.Charcoal -> R.string.theme_charcoal
         ImeColors.Style.MaterialYou -> R.string.theme_material_you
         ImeColors.Style.ClassicBlack -> R.string.theme_classic_black
     },

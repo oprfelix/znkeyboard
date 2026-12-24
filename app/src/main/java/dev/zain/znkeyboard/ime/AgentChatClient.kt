@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
 import java.util.Locale
 
 /** Chat completions for rewrites, voice and the reading translation, off the main thread. */
@@ -17,7 +18,11 @@ internal object AgentChatClient {
     private const val CJK_START = 0x2E80
     private val STRUCTURED_OUTPUT_TEXT_FIELD = AgentDefaults.STRUCTURED_OUTPUT_TEXT_FIELD
     private val THINK_BLOCK_REGEX = Regex("(?is)<think>.*?</think>")
+    private val UNOPENED_THINKING_REGEX = Regex("(?is)^.*</(?:think|reasoning)>")
     private val REASONING_BLOCK_REGEX = Regex("(?is)<reasoning>.*?</reasoning>")
+
+    /** Address and model pairs that turned the schema down: plain JSON straight away while the keyboard runs. */
+    private val plainJsonOnly: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     private fun t(chinese: Boolean, zh: String, en: String) = if (chinese) zh else en
 
@@ -30,11 +35,16 @@ internal object AgentChatClient {
     ): String {
         val endpoint = buildChatCompletionsUrl(providerSettings)
         var structuredOutputError: IOException? = null
-        val outputModes = listOf(StructuredOutputMode.StandardJsonSchema, StructuredOutputMode.JsonObject)
+        val server = "$endpoint|${providerSettings.model}"
+        val outputModes = if (server in plainJsonOnly) {
+            listOf(StructuredOutputMode.JsonObject)
+        } else {
+            listOf(StructuredOutputMode.StandardJsonSchema, StructuredOutputMode.JsonObject)
+        }
 
         for (outputMode in outputModes) {
             try {
-                return withBusyRetries {
+                val answer = withBusyRetries {
                     executeChatCompletionRequest(
                         endpoint = endpoint,
                         providerSettings = providerSettings,
@@ -44,6 +54,9 @@ internal object AgentChatClient {
                         outputMode = outputMode,
                     )
                 }
+                // Only once plain JSON has worked: a 400 for another reason must not switch the schema off.
+                if (structuredOutputError != null) plainJsonOnly += server
+                return answer
             } catch (error: LlmHttpException) {
                 if (
                     outputMode != StructuredOutputMode.JsonObject &&
@@ -87,8 +100,7 @@ internal object AgentChatClient {
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = AgentDefaults.CONNECT_TIMEOUT_MS
-            // A whole answer in one piece: a long translation or a 90-second recording takes a while.
-            readTimeout = AgentDefaults.REQUEST_TIMEOUT_MS
+            readTimeout = timeoutMsFor(userContent)
             doOutput = true
             setRequestProperty("Authorization", "Bearer ${providerSettings.apiKey}")
             setRequestProperty("Content-Type", "application/json")
@@ -135,6 +147,13 @@ internal object AgentChatClient {
         } finally {
             connection.disconnect()
         }
+    }
+    /** Longer texts take longer; a recording gets the most, as it goes up whole and is transcribed first. */
+    private fun timeoutMsFor(userContent: Any): Int = if (userContent is String) {
+        (AgentDefaults.MIN_TEXT_TIMEOUT_MS + userContent.length * AgentDefaults.TEXT_TIMEOUT_MS_PER_CHAR)
+            .coerceAtMost(AgentDefaults.MAX_TEXT_TIMEOUT_MS)
+    } else {
+        AgentDefaults.REQUEST_TIMEOUT_MS
     }
     private fun extractChatCompletionContent(
         responseJson: JSONObject,
@@ -209,8 +228,10 @@ internal object AgentChatClient {
     private fun String.stripReasoningBlocks(includeReasoningText: Boolean): String {
         if (includeReasoningText) return this
 
-        return replace(THINK_BLOCK_REGEX, "")
+        val closed = replace(THINK_BLOCK_REGEX, "")
             .replace(REASONING_BLOCK_REGEX, "")
+        // Some servers drop the opening tag, leaving the thinking and its end before the answer.
+        return UNOPENED_THINKING_REGEX.replace(closed, "")
     }
     private fun extractTextFromContentArray(content: JSONArray): String {
         return buildString {
@@ -299,7 +320,9 @@ internal object AgentChatClient {
         is TooLongException -> t(chinese, "文字太长，请分段处理（最多 5000 字）。", "The text is too long; do it in parts (5,000 characters max).")
         is EmptyModelTextException -> t(chinese, "AI 没有返回结果，请再试一次。", "The AI returned nothing. Try again.")
         is LlmHttpException -> when (error.responseCode) {
-            400 -> t(chinese, "请求被拒绝（HTTP 400），请检查模型名称。", "The request was rejected (HTTP 400). Check the model name.")
+            400 -> if (error.isInvalidKey()) {
+                t(chinese, "API Key 无效（HTTP 400），请在设置里检查。", "The API key is invalid (HTTP 400). Check it in Settings.")
+            } else t(chinese, "请求被拒绝（HTTP 400），请检查模型名称。", "The request was rejected (HTTP 400). Check the model name.")
             401, 403 -> t(chinese, "API Key 无效或没有权限（HTTP ${error.responseCode}），请在设置里检查。", "The API key is invalid or not allowed (HTTP ${error.responseCode}). Check it in Settings.")
             404 -> t(chinese, "找不到这个模型或接口地址（HTTP 404），请在设置里检查。", "Model or API address not found (HTTP 404). Check Settings.")
             402 -> t(chinese, "额度已用完（HTTP 402），请检查账户余额。", "Out of credit (HTTP 402). Check your account.")
@@ -318,8 +341,11 @@ internal object AgentChatClient {
     }
     /** Too many requests, or the server failing or overloaded: worth trying again. */
     private fun LlmHttpException.isBusy(): Boolean = responseCode == 429 || responseCode in 500..599
+    /** Google answers a wrong key with 400, not 401. */
+    private fun LlmHttpException.isInvalidKey(): Boolean =
+        responseCode == 400 && ("API_KEY_INVALID" in responseText || responseText.contains("api key", ignoreCase = true))
     private fun LlmHttpException.isStructuredOutputUnsupported(): Boolean {
-        if (responseCode !in setOf(400, 404, 422)) return false
+        if (responseCode !in setOf(400, 404, 422) || isInvalidKey()) return false
 
         val normalized = responseText.lowercase(Locale.US)
         return normalized.contains("no endpoints found") ||

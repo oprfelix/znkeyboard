@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -94,6 +96,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -143,14 +146,11 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.zain.znkeyboard.constants.UpdateDefaults
 import dev.zain.znkeyboard.constants.AgentDefaults
-import dev.zain.znkeyboard.constants.LiquidNavDimensions
 import dev.zain.znkeyboard.constants.SettingsBackupDefaults
 import dev.zain.znkeyboard.constants.SettingsShellDimensions
 import dev.zain.znkeyboard.constants.SettingsUiDimensions
 import dev.zain.znkeyboard.constants.SettingsUiTimings
 import dev.zain.znkeyboard.ime.ClipboardHistoryStore
-import dev.zain.znkeyboard.liquidnav.LiquidNavBar
-import dev.zain.znkeyboard.liquidnav.LiquidNavItem
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -267,9 +267,11 @@ private fun SettingsScreen(
     var backupPasswordDialogMode by remember { mutableStateOf<BackupPasswordDialogMode?>(null) }
     var pendingExportPassword by remember { mutableStateOf<String?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedDestinationId by rememberSaveable { mutableStateOf(SettingsDestination.Translate.id) }
+    var selectedDestinationId by rememberSaveable { mutableStateOf(SettingsDestination.Home.id) }
     val selectedDestination = SettingsDestination.entries.firstOrNull { it.id == selectedDestinationId }
-        ?: SettingsDestination.Translate
+        ?: SettingsDestination.Home
+    val home = selectedDestination == SettingsDestination.Home
+    BackHandler(enabled = !home) { selectedDestinationId = SettingsDestination.Home.id }
     val destinationScrollState = rememberSaveable(selectedDestinationId, saver = ScrollState.Saver) { ScrollState(0) }
     val scope = rememberCoroutineScope()
     val currentVersion = remember { UpdateChecker.currentVersion(context) }
@@ -317,7 +319,7 @@ private fun SettingsScreen(
     // From the update notification.
     LaunchedEffect(openAiRequested) {
         if (openAiRequested) {
-            selectedDestinationId = SettingsDestination.Translate.id
+            selectedDestinationId = SettingsDestination.Ai.id
             onOpenAiHandled()
         }
     }
@@ -433,7 +435,7 @@ private fun SettingsScreen(
             .fillMaxSize()
             .background(ZnKeyboardColors.Background),
     ) {
-        // A faint blue-violet wash behind the title, as on iOS.
+        // A faint warm wash behind the title, as on iOS.
         val washStart = ZnKeyboardColors.WashStart
         val washEnd = ZnKeyboardColors.WashEnd
         Box(
@@ -460,23 +462,18 @@ private fun SettingsScreen(
                     start = SettingsShellDimensions.CONTENT_HORIZONTAL_PADDING,
                     end = SettingsShellDimensions.CONTENT_HORIZONTAL_PADDING,
                     top = SettingsShellDimensions.TITLE_TOP_GAP,
-                    bottom = LiquidNavDimensions.BOTTOM_GAP +
-                        LiquidNavDimensions.BAR_HEIGHT +
-                        SettingsShellDimensions.CONTENT_CLEARANCE,
+                    bottom = SettingsShellDimensions.CONTENT_CLEARANCE +
+                        if (home) SettingsShellDimensions.TRY_BAR_CLEARANCE else 0.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(selectedDestination.titleRes),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = ZnKeyboardColors.OnSurface,
-                modifier = Modifier
-                    .padding(start = 4.dp, bottom = 2.dp)
-                    .semantics { heading() },
+            SettingsPageTitle(
+                title = stringResource(selectedDestination.titleRes),
+                onBack = { selectedDestinationId = SettingsDestination.Home.id }.takeUnless { home },
+                onOpenAbout = { selectedDestinationId = SettingsDestination.About.id }.takeIf { home },
             )
             when (selectedDestination) {
-                SettingsDestination.Translate -> {
+                SettingsDestination.Home -> {
                     availableRelease?.takeIf { it.version != dismissedUpdateVersion }?.let { release ->
                         UpdateBanner(
                             version = release.version,
@@ -487,7 +484,11 @@ private fun SettingsScreen(
                             },
                         )
                     }
-                    SetupStatusCard()
+                    HomeStatus(
+                        providerName = providerLabel(agentProviderType),
+                        aiConfigured = agentApiKey.isNotBlank(),
+                        onOpenAi = { selectedDestinationId = SettingsDestination.Ai.id },
+                    )
                     LanguagesCard(
                         replyTarget = agentTranslateTarget,
                         onReplyTargetChange = {
@@ -495,8 +496,17 @@ private fun SettingsScreen(
                             KeyboardSettings.saveAgentTranslateTarget(context, it)
                         },
                     )
+                    KeyboardLayoutSection()
+                    HomeTiles(
+                        aiValue = if (agentApiKey.isBlank()) stringResource(R.string.home_tile_ai_none) else providerLabel(agentProviderType),
+                        heightScale = heightScale,
+                        onOpen = { selectedDestinationId = it.id },
+                    )
+                }
+
+                SettingsDestination.Ai -> CompositionLocalProvider(LocalSettingsOpen provides true) {
                     SettingsGroup(
-                        label = stringResource(R.string.nav_tools),
+                        label = null,
                         items = listOf(
                             {
                             AgentModeSection(
@@ -558,20 +568,21 @@ private fun SettingsScreen(
                     )
                 }
 
-                SettingsDestination.Keyboard -> {
-                    TryTypingField()
-                    KeyboardLayoutSection()
-                    SettingsGroup(
-                        label = stringResource(R.string.group_input),
-                        items = listOf({ PinyinSection() }, { PhrasesSettingsSection() }),
-                    )
+                SettingsDestination.Pinyin -> CompositionLocalProvider(LocalSettingsOpen provides true) { PinyinSection() }
+
+                SettingsDestination.Phrases -> CompositionLocalProvider(LocalSettingsOpen provides true) { PhrasesSettingsSection() }
+
+                SettingsDestination.Typing -> {
                     SettingsGroup(
                         label = stringResource(R.string.group_feel),
-                        items = listOf({ TypingFeelSection() }, { AdaptiveTouchSection() }),
+                        items = listOf(
+                            { CompositionLocalProvider(LocalSettingsOpen provides true) { TypingFeelSection() } },
+                            { AdaptiveTouchSection() },
+                        ),
                     )
                     SettingsGroup(
                         label = stringResource(R.string.group_look),
-                        items = listOf({ LookAndSizeSection(
+                        items = listOf({ CompositionLocalProvider(LocalSettingsOpen provides true) { LookAndSizeSection(
                             heightScale = heightScale,
                             onHeightScaleChange = {
                                 heightScale = it
@@ -587,7 +598,7 @@ private fun SettingsScreen(
                                 functionKeyBackgroundsEnabled = it
                                 KeyboardSettings.saveFunctionKeyBackgroundsEnabled(context, it)
                             },
-                        ) }, { ShortcutsSummaryCard(onOpen = onOpenShortcuts) }),
+                        ) } }, { ShortcutsSummaryCard(onOpen = onOpenShortcuts) }),
                     )
                 }
 
@@ -650,28 +661,18 @@ private fun SettingsScreen(
                 .background(ZnKeyboardColors.Background.copy(alpha = 0.94f)),
         )
 
-        LiquidNavBar(
-            items = SettingsDestination.entries.map { LiquidNavItem(stringResource(it.labelRes), it.iconResId) },
-            selectedIndex = selectedDestination.ordinal,
-            containerColor = ZnKeyboardColors.Surface,
-            selectedContainerColor = ZnKeyboardColors.AccentSoft,
-            selectedContentColor = ZnKeyboardColors.Accent,
-            onSelect = { index ->
-                focusManager.clearFocus()
-                selectedDestinationId = SettingsDestination.entries[index].id
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(
-                    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                )
-                .padding(
-                    start = LiquidNavDimensions.SIDE_MARGIN,
-                    end = LiquidNavDimensions.SIDE_MARGIN,
-                    bottom = LiquidNavDimensions.BOTTOM_GAP,
-                ),
-        )
+        if (home) {
+            TryTypingBar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    // Above the keyboard once it is up, so a change can be tried without leaving the page.
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                    )
+                    .padding(horizontal = SettingsShellDimensions.CONTENT_HORIZONTAL_PADDING, vertical = 8.dp),
+            )
+        }
     }
 }
 
@@ -779,16 +780,17 @@ private fun BackupRestoreSection(
     }
 }
 
-private enum class SettingsDestination(
+internal enum class SettingsDestination(
     val id: String,
-    @StringRes val labelRes: Int,
     @StringRes val titleRes: Int,
-    val iconResId: Int,
 ) {
-    // As on iOS: what the AI does first, then the keyboard, then the app itself.
-    Translate("translate", R.string.nav_translate, R.string.nav_translate, R.drawable.ic_translate_24),
-    Keyboard("keyboard", R.string.nav_keyboard, R.string.nav_keyboard, R.drawable.ic_keyboard_24),
-    About("about", R.string.nav_about, R.string.nav_about, R.drawable.ic_info_24),
+    // As on iOS: everything used often on one page, what is set once a level down.
+    Home("home", R.string.app_name),
+    Ai("ai", R.string.home_tile_ai),
+    Pinyin("pinyin", R.string.home_tile_pinyin),
+    Phrases("phrases", R.string.home_tile_phrases),
+    Typing("typing", R.string.home_tile_typing),
+    About("about", R.string.home_settings),
 }
 
 private enum class BackupPasswordDialogMode {
@@ -1334,6 +1336,7 @@ private fun LanguagesCard(replyTarget: String, onReplyTargetChange: (String) -> 
                 onValueChange = onReplyTargetChange,
                 label = stringResource(R.string.languages_reply_short),
             )
+            TranslateStyleRow()
             HorizontalDivider(color = ZnKeyboardColors.Divider, modifier = Modifier.padding(horizontal = 18.dp))
             TranslateLanguageSelector(
                 value = readingTarget,

@@ -33,8 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
@@ -74,116 +72,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ImeSetupStatus(val enabled: Boolean, val selected: Boolean)
+internal data class ImeSetupStatus(val enabled: Boolean, val selected: Boolean)
 
-private fun readImeSetupStatus(context: Context): ImeSetupStatus {
+internal fun readImeSetupStatus(context: Context): ImeSetupStatus {
     val imm = context.getSystemService(InputMethodManager::class.java)
     val enabled = imm?.enabledInputMethodList?.any { it.packageName == context.packageName } == true
     val current = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
     val selected = current?.substringBefore('/') == context.packageName
     return ImeSetupStatus(enabled, selected)
-}
-
-/**
- * Status-aware setup: shows only the next step that is actually needed, and refreshes whenever the
- * window regains focus (returning from system settings or closing the keyboard picker).
- */
-@Composable
-internal fun SetupStatusCard() {
-    val context = LocalContext.current
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
-    var status by remember { mutableStateOf(readImeSetupStatus(context)) }
-    LaunchedEffect(windowFocused) {
-        if (windowFocused) status = readImeSetupStatus(context)
-    }
-    val ready = status.enabled && status.selected
-    if (ready) {
-        // Once set up, a quiet status card: a green dot, and the system picker one tap away.
-        SettingsCard {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                val success = ZnKeyboardColors.Success
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .background(success.copy(alpha = 0.2f), CircleShape)
-                        .padding(4.dp)
-                        .background(success, CircleShape),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = stringResource(R.string.setup_active),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = stringResource(R.string.setup_active_detail),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ZnKeyboardColors.Muted,
-                    )
-                }
-                FilledTonalButton(onClick = {
-                    context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-                }) { Text(stringResource(R.string.action_switch)) }
-            }
-        }
-        return
-    }
-    SettingsCard {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SettingsIconTile(R.drawable.ic_keyboard_24)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (!status.enabled) stringResource(R.string.setup_turn_on) else stringResource(R.string.setup_switch),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (!status.enabled) stringResource(R.string.setup_step1) else stringResource(R.string.setup_step2),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ZnKeyboardColors.Muted,
-                )
-            }
-            if (!status.enabled) {
-                Button(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                }) { Text(stringResource(R.string.action_enable)) }
-            } else {
-                Button(onClick = {
-                    context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-                }) { Text(stringResource(R.string.action_choose)) }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TryTypingField() {
-    var text by rememberSaveable { mutableStateOf("") }
-    // A plain white field, like a card, so it sits with the groups below.
-    TextField(
-        value = text,
-        onValueChange = { text = it },
-        placeholder = { Text(stringResource(R.string.try_it_placeholder)) },
-        minLines = 2,
-        shape = RoundedCornerShape(18.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = ZnKeyboardColors.Surface,
-            unfocusedContainerColor = ZnKeyboardColors.Surface,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            unfocusedPlaceholderColor = ZnKeyboardColors.Muted,
-            focusedPlaceholderColor = ZnKeyboardColors.Muted,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
@@ -218,7 +114,6 @@ internal fun TypingFeelSection() {
     var preview by remember { mutableStateOf(KeyboardSettings.readKeyPreviewEnabled(context)) }
     var autoCaps by remember { mutableStateOf(KeyboardSettings.readAutoCapitalizeEnabled(context)) }
     var doubleSpace by remember { mutableStateOf(KeyboardSettings.readDoubleSpacePeriodEnabled(context)) }
-    var numberRow by remember { mutableStateOf(KeyboardSettings.readNumberRowEnabled(context)) }
     CollapsibleSettingsSection(
         title = stringResource(R.string.feel_title),
         iconResId = R.drawable.ic_vibration_24,
@@ -247,12 +142,6 @@ internal fun TypingFeelSection() {
             description = stringResource(R.string.feel_double_space_desc),
             checked = doubleSpace,
             onCheckedChange = { doubleSpace = it; KeyboardSettings.saveDoubleSpacePeriodEnabled(context, it) },
-        )
-        SettingsSwitchRow(
-            title = stringResource(R.string.feel_number_row),
-            description = stringResource(R.string.feel_number_row_desc),
-            checked = numberRow,
-            onCheckedChange = { numberRow = it; KeyboardSettings.saveNumberRowEnabled(context, it) },
         )
     }
 }
@@ -538,6 +427,7 @@ internal fun KeyboardThemeSelector() {
         }
         Text(
             text = when (style) {
+                ImeColors.Style.Charcoal -> stringResource(R.string.theme_charcoal_desc)
                 ImeColors.Style.MaterialYou -> stringResource(R.string.theme_material_you_desc)
                 ImeColors.Style.ClassicBlack -> stringResource(R.string.theme_classic_black_desc)
             },

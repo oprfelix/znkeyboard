@@ -60,9 +60,12 @@ class ZnKeyboardView @JvmOverloads constructor(
         fun onToolsMenuRequested()
         fun onKeyboardSettingsRequested()
         fun onAgentRewriteRequested()
+        fun onAgentPolishRequested()
         fun onPinyinModeToggled()
-        /** Long-press on the 中/英 key: the system's list of keyboards. */
-        fun onInputMethodPickerRequested() {}
+        /** Long-press on the 中/英 key: the full keyboard and 九宫格 swap places. */
+        fun onChineseLayoutSwitchRequested() {}
+        /** The first-use hint over that key has been seen. */
+        fun onLayoutTipShown() {}
         fun onTranslateLanguageMenuRequested()
         /** Hold-space voice input; false when it can't start (the service shows why). */
         fun onVoiceInputStarted(): Boolean
@@ -159,10 +162,7 @@ class ZnKeyboardView @JvmOverloads constructor(
     }
     private var pinyinModeEnabled = false
     private var chineseKeyboard = dev.zain.znkeyboard.KeyboardSettings.ChineseKeyboard.Qwerty
-    /** Off: digits move to the top letter row's corners (long press types them) and letter keys grow. */
-    private var numberRowVisible = true
-    /** 9-key pinyin spellings to offer beside the keys while composing; null shows punctuation. */
-    private var nineKeySpellings: List<String>? = null
+    private var layoutTipVisible = false
     private var voiceIndicator: VoiceIndicator? = null
     private var voiceInputEnabled = true
     private var voiceCancelArmed = false
@@ -385,15 +385,6 @@ class ZnKeyboardView @JvmOverloads constructor(
         }
     }
 
-    fun setNumberRowVisible(visible: Boolean) {
-        if (numberRowVisible != visible) {
-            numberRowVisible = visible
-            requestLayout()
-            refreshHitTargets()
-            invalidate()
-        }
-    }
-
     fun setChineseKeyboard(keyboard: dev.zain.znkeyboard.KeyboardSettings.ChineseKeyboard) {
         if (chineseKeyboard != keyboard) {
             chineseKeyboard = keyboard
@@ -403,11 +394,10 @@ class ZnKeyboardView @JvmOverloads constructor(
         }
     }
 
-    fun setNineKeySpellings(spellings: List<String>?) {
-        val next = spellings?.takeIf { it.isNotEmpty() }
-        if (nineKeySpellings != next) {
-            nineKeySpellings = next
-            refreshHitTargets()
+    /** The one-time hint over 中/英: holding it switches between the full and 9-key keyboards. */
+    fun setLayoutTipVisible(visible: Boolean) {
+        if (layoutTipVisible != visible) {
+            layoutTipVisible = visible
             invalidate()
         }
     }
@@ -438,6 +428,7 @@ class ZnKeyboardView @JvmOverloads constructor(
                 voicePanelPressed = -1
             }
             voiceIndicator = indicator
+            reportSideColumn()
             invalidate()
         }
         if (indicator is VoiceIndicator.Recording && voicePanel) checkVoiceSilence(indicator.level)
@@ -542,7 +533,10 @@ class ZnKeyboardView @JvmOverloads constructor(
         when (val indicator = voiceIndicator) {
             is VoiceIndicator.Recording -> if (voicePanel) drawVoicePanel(canvas, indicator) else drawVoiceOverlay(canvas, indicator)
             VoiceIndicator.Processing -> if (voicePanel) drawVoicePanel(canvas, null)
-            else -> if (voiceTipVisible && voiceInputEnabled) drawVoiceTip(canvas)
+            else -> when {
+                voiceTipVisible && voiceInputEnabled -> drawVoiceTip(canvas)
+                layoutTipVisible && pinyinModeEnabled && layoutMode == LayoutMode.Letters -> drawLayoutTip(canvas)
+            }
         }
         if (shortcutRowState.loading || voiceIndicator == VoiceIndicator.Processing) {
             postInvalidateOnAnimation()
@@ -570,6 +564,10 @@ class ZnKeyboardView @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_DOWN && voiceTipVisible) {
             voiceTipVisible = false
             callback?.onVoiceTipShown()
+            invalidate()
+        } else if (event.actionMasked == MotionEvent.ACTION_DOWN && layoutTipVisible && pinyinModeEnabled) {
+            layoutTipVisible = false
+            callback?.onLayoutTipShown()
             invalidate()
         }
         when (event.actionMasked) {
@@ -651,14 +649,15 @@ class ZnKeyboardView @JvmOverloads constructor(
                 startSpaceCursorHold(pointerId)
             }
             PINYIN_MODE_KEY_ID -> scheduleLongPress(pointerId, PINYIN_MODE_KEY_ID) {
-                callback?.onInputMethodPickerRequested()
+                callback?.onChineseLayoutSwitchRequested()
             }
         }
-        // Without the number row, a long press on the top row types its corner digit.
-        val digit = key?.takeIf { it.id.startsWith("char_") }?.longPressHint?.singleOrNull()?.takeIf { it.isDigit() }
-        if (key != null && digit != null) {
+        // A long press types what the key's corner shows: a digit on q–p, ？ and ！ beside space.
+        val held = key?.longPressText
+        if (key != null && held != null) {
             scheduleLongPress(pointerId, key.id) {
-                handleKey(KeySpec("long_press_digit_$digit", "$digit", KeyIntent.Dispatch(KeyboardAction.Text("$digit"))))
+                if (keyHapticsEnabled) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                handleKey(KeySpec("long_press_$held", held, KeyIntent.Dispatch(KeyboardAction.Text(held))))
             }
         }
         // The toolbar's microphone: held, it records; up, it inserts; slid up, it cancels.
@@ -1091,6 +1090,8 @@ class ZnKeyboardView @JvmOverloads constructor(
     /** [next] is the key drawn after this one; a [KeySpec.mergesWithNext] key stretches its pill over it. */
     private fun drawKey(canvas: Canvas, hit: KeyHit, next: KeyHit? = null) {
         val key = hit.key
+        // Room for the 9-key side column, which lies over it.
+        if (key.sideColumn) return
         val toolbar = hit.rowStyle == RowStyle.Toolbar
         // A toolbar label (润色, 翻译 and its chip) sits on a pill lower than the row, as in the candidate bar.
         val keyBounds = if (toolbar && key.icon == null) toolbarPill(hit.visualBounds) else hit.visualBounds
@@ -1101,7 +1102,9 @@ class ZnKeyboardView @JvmOverloads constructor(
         } else {
             bounds
         }
-        val rewriteLoading = key.intent == KeyIntent.AgentRewrite && shortcutRowState.loading
+        val polish = key.intent == KeyIntent.AgentPolish
+        val rewriteLoading = shortcutRowState.loading &&
+            if (shortcutRowState.polishing) polish else key.intent == KeyIntent.AgentRewrite
         val pressed = isKeyPressed(key.id)
         val selected = key.active && !rewriteLoading
         val keyAlpha = if (key.enabled || key.emphasizedWhenDisabled) 255 else DISABLED_KEY_ALPHA
@@ -1116,13 +1119,14 @@ class ZnKeyboardView @JvmOverloads constructor(
             layered -> false
             pressed || selected || rewriteLoading || isSpace || key.chip -> true
             // Shortcut rows read as a quiet toolbar: content only, with a pill on press / latch.
-            toolbar -> key.intent == KeyIntent.AgentRewrite
+            toolbar -> key.intent == KeyIntent.AgentRewrite || polish
             key.role == KeyRole.Function -> functionKeyBackgroundsEnabled
             else -> true
         }
         val containerColor = when {
             key.chip && toolbar -> ColorUtils.blendARGB(ImeColors.BACKGROUND, translateBlue, 0.22f)
             key.chip -> ImeColors.TRANSLATE_BADGE
+            polish -> TranslateLayers.tint()
             rewriteLoading -> PALETTE.aiLoadingSurface
             selected -> PALETTE.selected
             toolbar -> PALETTE.function
@@ -1134,7 +1138,7 @@ class ZnKeyboardView @JvmOverloads constructor(
         }
         val contentColor = when {
             key.chip && toolbar -> translateInk()
-            layered -> translateInk()
+            layered || polish -> translateInk()
             key.chip -> ImeColors.ON_TRANSLATE_BADGE
             rewriteLoading -> PALETTE.text
             selected -> PALETTE.onSelected
@@ -1159,14 +1163,14 @@ class ZnKeyboardView @JvmOverloads constructor(
         }
 
         // 翻译 greys out over an empty field, as on iOS; its language stays as it is.
-        val dimmed = layered && !rewriteLoading && !shortcutRowState.hasText
+        val dimmed = (layered || polish) && !rewriteLoading && !shortcutRowState.hasText
         if (layered && next != null) {
             translateLayers.draw(canvas, backgroundBounds, next.visualBounds.left, pressed, keyAlpha, dimmed)
         } else if (drawBackground) {
             canvas.drawRoundRect(backgroundBounds, radius, radius, keyPaint)
         }
 
-        if (rewriteLoading && !layered) {
+        if (rewriteLoading && !layered && !polish) {
             drawRewriteLoadingWash(canvas, backgroundBounds, radius)
         }
 
@@ -1184,7 +1188,7 @@ class ZnKeyboardView @JvmOverloads constructor(
             bounds
         }
 
-        if (rewriteLoading && layered) {
+        if (rewriteLoading && (layered || polish)) {
             drawTranslateFlow(canvas, labelBounds, contentColor)
         } else if (rewriteLoading) {
             drawRewriteLoadingContent(canvas, key.label, labelBounds, contentColor, contentAlpha)
@@ -1204,7 +1208,8 @@ class ZnKeyboardView @JvmOverloads constructor(
                 val role = if (toolbar && key.role == KeyRole.Character && key.label.length > 1) KeyRole.Function else key.role
                 val labelIcon = when {
                     !toolbar -> null
-                    key.intent == KeyIntent.AgentRewrite -> translateIcon
+                    // 翻译选中 is long enough by itself.
+                    key.intent == KeyIntent.AgentRewrite && !(shortcutRowState.selection && pinyinModeEnabled) -> translateIcon
                     else -> null
                 }
                 if (labelIcon != null) {
@@ -1630,6 +1635,33 @@ class ZnKeyboardView @JvmOverloads constructor(
         voiceWavePath.moveTo(ax - arrow, top)
         voiceWavePath.lineTo(ax, top - arrow)
         voiceWavePath.lineTo(ax + arrow, top)
+        voiceWavePath.close()
+        canvas.drawPath(voiceWavePath, keyPaint)
+        drawOverlayText(canvas, text, voiceTipRect.centerX(), voiceTipRect.centerY(), dp(13f), ImeColors.ON_ACTION)
+        textPaint.typeface = letterTypeface
+    }
+
+    /** A bubble over 中/英, once: what holding it does. */
+    private fun drawLayoutTip(canvas: Canvas) {
+        val toggle = hitTargets.firstOrNull { it.key.id == PINYIN_MODE_KEY_ID } ?: return
+        val text = if (chineseKeyboard.isNineKey) "长按「中」切换全键盘" else "长按「中」切换九宫格"
+        textPaint.typeface = labelTypeface
+        textPaint.textSize = dp(13f)
+        val w = textPaint.measureText(text) + 2 * dp(12f)
+        val h = dp(34f)
+        val arrow = dp(6f)
+        val anchor = toggle.visualBounds.centerX()
+        val bottom = toggle.visualBounds.top - arrow - dp(2f)
+        val left = (anchor - w / 2f).coerceIn(dp(6f), width - dp(6f) - w)
+        voiceTipRect.set(left, bottom - h, left + w, bottom)
+        keyPaint.style = Paint.Style.FILL
+        keyPaint.color = ImeColors.ACTION
+        keyPaint.alpha = 255
+        canvas.drawRoundRect(voiceTipRect, dp(10f), dp(10f), keyPaint)
+        voiceWavePath.rewind()
+        voiceWavePath.moveTo(anchor - arrow, bottom)
+        voiceWavePath.lineTo(anchor, bottom + arrow)
+        voiceWavePath.lineTo(anchor + arrow, bottom)
         voiceWavePath.close()
         canvas.drawPath(voiceWavePath, keyPaint)
         drawOverlayText(canvas, text, voiceTipRect.centerX(), voiceTipRect.centerY(), dp(13f), ImeColors.ON_ACTION)
@@ -2213,6 +2245,8 @@ class ZnKeyboardView @JvmOverloads constructor(
         val base = when {
             role == KeyRole.Character && rowStyle == RowStyle.Numbers -> sp(ImeDimensions.KEY_LABEL_NUMBER_TEXT_SIZE_SP)
             role == KeyRole.Character && rowStyle == RowStyle.Toolbar -> sp(ImeDimensions.KEY_LABEL_TOOLBAR_SYMBOL_TEXT_SIZE_SP)
+            // The 9-key groups (WXYZ) leave the corner to their digit.
+            role == KeyRole.Character && label.length > 1 -> sp(ImeDimensions.KEY_LABEL_LETTER_GROUP_TEXT_SIZE_SP)
             role == KeyRole.Character -> sp(ImeDimensions.KEY_LABEL_CHARACTER_TEXT_SIZE_SP)
             role == KeyRole.Function && rowStyle == RowStyle.Toolbar -> sp(ImeDimensions.TOOLBAR_LABEL_TEXT_SIZE_SP)
             role == KeyRole.Function -> sp(ImeDimensions.KEY_LABEL_FUNCTION_TEXT_SIZE_SP)
@@ -2283,6 +2317,7 @@ class ZnKeyboardView @JvmOverloads constructor(
             KeyIntent.None -> Unit
             KeyIntent.OpenSettings -> callback?.onKeyboardSettingsRequested()
             KeyIntent.AgentRewrite -> callback?.onAgentRewriteRequested()
+            KeyIntent.AgentPolish -> callback?.onAgentPolishRequested()
             is KeyIntent.Dispatch -> {
                 notifyLearner(intent.action, sample)
                 if (shiftState == ShiftState.OneShot && key.consumesOneShotShift) {
@@ -2427,6 +2462,28 @@ class ZnKeyboardView @JvmOverloads constructor(
             hitTargets = layoutKeys(width.toFloat(), height.toFloat())
             updateLetterGeometry(hitTargets)
             reportCandidateStrip()
+            reportSideColumn()
+        }
+    }
+
+    /** Called when the place of the 9-key side column (in this view's pixels) changes; null hides it. */
+    var onSideColumnChanged: ((Rect?) -> Unit)? = null
+    private var reportedSideColumn: Rect? = null
+
+    private fun reportSideColumn() {
+        var next: Rect? = null
+        // Recording draws over all the keys, and the column would lie on top of that.
+        if (voiceIndicator !is VoiceIndicator.Recording && !voicePanel) {
+            for (target in hitTargets) {
+                if (!target.key.sideColumn) continue
+                val bounds = target.visualBounds
+                val all = next ?: Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), 0).also { next = it }
+                all.bottom = bounds.bottom.roundToInt()
+            }
+        }
+        if (next != reportedSideColumn) {
+            reportedSideColumn = next
+            onSideColumnChanged?.invoke(next)
         }
     }
 
@@ -2547,23 +2604,12 @@ class ZnKeyboardView @JvmOverloads constructor(
 
     private fun lettersOrOtherRows(mode: LayoutMode): List<RowSpec> {
         return when (mode) {
-            LayoutMode.Letters -> if (numberRowVisible) {
-                listOf(
-                    numberRow(),
-                    RowSpec(chars("qwertyuiop"), ImeLayout.STANDARD_ROW_WEIGHT),
-                    RowSpec(chars("asdfghjkl"), ImeLayout.STANDARD_ROW_WEIGHT, layoutKeyCount = 10),
-                    letterBottomRow(),
-                    bottomRow(),
-                )
-            } else {
-                val weight = ImeLayout.STANDARD_ROW_WEIGHT + NO_NUMBER_ROW_EXTRA_WEIGHT
-                listOf(
-                    RowSpec(chars("qwertyuiop", digitHints = true), weight),
-                    RowSpec(chars("asdfghjkl"), weight, layoutKeyCount = 10),
-                    letterBottomRow().let { it.copy(heightWeight = it.heightWeight + NO_NUMBER_ROW_EXTRA_WEIGHT) },
-                    bottomRow(),
-                )
-            }
+            LayoutMode.Letters -> listOf(
+                RowSpec(chars("qwertyuiop", digitHints = true), LETTER_ROW_WEIGHT),
+                RowSpec(chars("asdfghjkl"), LETTER_ROW_WEIGHT, layoutKeyCount = 10),
+                letterBottomRow(),
+                bottomRow(),
+            )
             LayoutMode.Symbols -> listOf(
                 numberRow(),
                 RowSpec(symbols("@#\$%&-+()/", rowPrefix = "symbol_top"), ImeLayout.STANDARD_ROW_WEIGHT),
@@ -2585,20 +2631,14 @@ class ZnKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * 九宫格: a list beside the keys (spellings while composing pinyin, punctuation otherwise),
-     * three rows of 3 keys, delete / 重输 / the pinyin–stroke switch, then the usual bottom row.
-     * Rows are taller, as there is no number row; swipe up on a digit key types the digit.
+     * 九宫格: a tall column beside the keys ([NineKeySideColumn], laid over the room left for it
+     * here), three rows of 3 keys, delete / 重输 / the pinyin–stroke switch, then the usual bottom
+     * row. As tall as the full keyboard; swipe up on a digit key types the digit.
      */
     private fun nineKeyRows(): List<RowSpec> {
         val stroke = chineseKeyboard == dev.zain.znkeyboard.KeyboardSettings.ChineseKeyboard.NineKeyStroke
-        val spellings = if (stroke) null else nineKeySpellings
         val side = (0 until NINE_KEY_SIDE_SLOTS).map { slot ->
-            val spelling = spellings?.getOrNull(slot)
-            when {
-                spelling != null -> KeySpec("nine_side_$slot", spelling, KeyIntent.Dispatch(KeyboardAction.NineKeySpelling(slot)), NINE_KEY_SIDE_WEIGHT, KeyRole.Function)
-                spellings != null -> KeySpec("nine_side_$slot", "", KeyIntent.Dispatch(KeyboardAction.Text("")), NINE_KEY_SIDE_WEIGHT, KeyRole.Function, enabled = false)
-                else -> KeySpec("nine_side_$slot", NINE_KEY_SIDE_MARKS[slot], KeyIntent.Dispatch(KeyboardAction.Text(NINE_KEY_SIDE_MARKS[slot])), NINE_KEY_SIDE_WEIGHT, KeyRole.Function)
-            }
+            KeySpec("nine_side_$slot", "", KeyIntent.None, NINE_KEY_SIDE_WEIGHT, KeyRole.Function, enabled = false, sideColumn = true)
         }
         val backspace = KeySpec("nine_backspace", "Del", KeyIntent.Dispatch(KeyboardAction.Backspace), NINE_KEY_SIDE_WEIGHT, KeyRole.Function, icon = KeyIcon.Delete)
         val clear = KeySpec("nine_clear", "重输", KeyIntent.Dispatch(KeyboardAction.ClearComposition), NINE_KEY_SIDE_WEIGHT, KeyRole.Function)
@@ -2616,11 +2656,10 @@ class ZnKeyboardView @JvmOverloads constructor(
                 listOf(nineDigitKey('7', "PQRS"), nineDigitKey('8', "TUV"), nineDigitKey('9', "WXYZ")),
             )
         }
-        val rowWeight = ImeLayout.STANDARD_ROW_WEIGHT * NINE_KEY_ROW_SCALE
         return listOf(
-            RowSpec(listOf(side[0]) + grid[0] + backspace, rowWeight),
-            RowSpec(listOf(side[1]) + grid[1] + clear, rowWeight),
-            RowSpec(listOf(side[2]) + grid[2] + toggle, rowWeight),
+            RowSpec(listOf(side[0]) + grid[0] + backspace, LETTER_ROW_WEIGHT),
+            RowSpec(listOf(side[1]) + grid[1] + clear, LETTER_ROW_WEIGHT),
+            RowSpec(listOf(side[2]) + grid[2] + toggle, LETTER_ROW_WEIGHT),
             bottomRow(),
         )
     }
@@ -2698,6 +2737,19 @@ class ZnKeyboardView @JvmOverloads constructor(
                 ),
             )
         }
+        if (shortcutRowState.aiVisible && rewriteIndex >= 0) {
+            keys.add(
+                rewriteIndex + if (languageCode != null) 2 else 1,
+                KeySpec(
+                    id = "second_polish",
+                    label = if (pinyinModeEnabled) AgentDefaults.POLISH_LABEL else AgentDefaults.POLISH_LABEL_EN,
+                    intent = KeyIntent.AgentPolish,
+                    role = KeyRole.Function,
+                    enabled = shortcutRowState.rewriteEnabled && !shortcutRowState.loading,
+                    emphasizedWhenDisabled = shortcutRowState.loading && shortcutRowState.polishing,
+                ),
+            )
+        }
         return RowSpec(fixedToolbarKeys(keys), heightWeight = ImeLayout.COMPACT_ROW_WEIGHT, style = RowStyle.Toolbar)
     }
 
@@ -2715,6 +2767,8 @@ class ZnKeyboardView @JvmOverloads constructor(
                     key.intent == KeyIntent.AgentRewrite -> ImeDimensions.TOOLBAR_TRANSLATE_LABEL_DP
                     key.intent == KeyIntent.ChooseTranslateLanguage && latin -> ImeDimensions.TOOLBAR_LANGUAGE_CHIP_EN_DP
                     key.intent == KeyIntent.ChooseTranslateLanguage -> ImeDimensions.TOOLBAR_LANGUAGE_CHIP_DP
+                    key.intent == KeyIntent.AgentPolish && latin -> ImeDimensions.TOOLBAR_POLISH_EN_DP
+                    key.intent == KeyIntent.AgentPolish -> ImeDimensions.TOOLBAR_POLISH_DP
                     else -> ImeDimensions.TOOLBAR_ICON_KEY_DP
                 },
             )
@@ -2736,7 +2790,8 @@ class ZnKeyboardView @JvmOverloads constructor(
         if (spare > 0f) {
             val leftEnd = fixed.indexOfLast {
                 it.intent == KeyIntent.OpenTools ||
-                    it.intent == KeyIntent.AgentRewrite || it.intent == KeyIntent.ChooseTranslateLanguage
+                    it.intent == KeyIntent.AgentRewrite || it.intent == KeyIntent.ChooseTranslateLanguage ||
+                    it.intent == KeyIntent.AgentPolish
             }
             fixed.add(leftEnd + 1, KeySpec("second_space", "", KeyIntent.None, spare, KeyRole.Function, enabled = false))
         }
@@ -2763,13 +2818,14 @@ class ZnKeyboardView @JvmOverloads constructor(
         enabled: Boolean,
     ): KeySpec? {
         val id = "${rowPrefix}_${index}_$keyId"
+        val translating = shortcutRowState.loading && !shortcutRowState.polishing
         return when (keyId) {
             "rewrite" -> KeySpec(
                 id = id,
                 label = when {
-                    !shortcutRowState.loading && shortcutRowState.selection && pinyinModeEnabled && translateLanguageCode != null ->
+                    !translating && shortcutRowState.selection && pinyinModeEnabled && translateLanguageCode != null ->
                         AgentDefaults.TRANSLATE_SELECTION_LABEL
-                    !shortcutRowState.loading -> rewriteLabel
+                    !translating -> rewriteLabel
                     translateLanguageCode != null && pinyinModeEnabled -> AgentDefaults.TRANSLATE_REWRITE_LOADING_LABEL
                     translateLanguageCode != null -> AgentDefaults.TRANSLATE_REWRITE_LOADING_LABEL_EN
                     else -> "Rewriting"
@@ -2778,9 +2834,9 @@ class ZnKeyboardView @JvmOverloads constructor(
                 weight = if (translateLanguageCode != null) maxOf(weight, ImeDimensions.REWRITE_TRANSLATE_KEY_WEIGHT) else weight,
                 mergesWithNext = translateLanguageCode != null,
                 role = KeyRole.Function,
-                active = shortcutRowState.loading,
+                active = translating,
                 enabled = enabled && shortcutRowState.rewriteEnabled && !shortcutRowState.loading,
-                emphasizedWhenDisabled = shortcutRowState.loading,
+                emphasizedWhenDisabled = translating,
             )
             "clipboard" -> KeySpec(id, "Clipboard", KeyIntent.OpenClipboard, weight, KeyRole.Function, icon = KeyIcon.Clipboard, enabled = enabled)
             "ctrl" -> KeySpec(id, "Ctrl", KeyIntent.ToggleCtrl, weight, KeyRole.Function, ctrl, enabled = enabled)
@@ -2833,7 +2889,7 @@ class ZnKeyboardView @JvmOverloads constructor(
         )
         // 7 letters + two 1.5-unit side keys = the same 10-unit grid as the top row, so z..m keep the
         // exact width (and touch statistics) of every other letter key.
-        return RowSpec(keys, ImeLayout.STANDARD_ROW_WEIGHT, layoutKeyCount = 10)
+        return RowSpec(keys, LETTER_ROW_WEIGHT, layoutKeyCount = 10)
     }
 
     private fun symbolBottomRow(): RowSpec {
@@ -3083,8 +3139,7 @@ class ZnKeyboardView @JvmOverloads constructor(
         val keys = mutableListOf(
             KeySpec(
                 "switch",
-                // Digits already sit in the number row above, so this key leads with symbols.
-                if (layoutMode == LayoutMode.Letters) "!?#" else "ABC",
+                if (layoutMode == LayoutMode.Letters) "123" else "ABC",
                 KeyIntent.SwitchMode,
                 ImeDimensions.MODE_SWITCH_KEY_WEIGHT,
                 KeyRole.Function,
@@ -3117,11 +3172,17 @@ class ZnKeyboardView @JvmOverloads constructor(
                 FieldKind.Url -> "/" to "/"
                 else -> (if (pinyinModeEnabled) "，" else ",") to ","
             }
+            // Held, they type the two marks a sentence most often ends with otherwise.
+            val questionHint = if (pinyinModeEnabled) "？" else "?"
+            val exclamationHint = if (pinyinModeEnabled) "！" else "!"
+            val address = fieldKind == FieldKind.Email || fieldKind == FieldKind.Url
             keys += KeySpec(
                 "bottom_comma",
                 commaLabel,
                 KeyIntent.Dispatch(KeyboardAction.Text(commaText)),
                 role = KeyRole.Character,
+                longPressHint = questionHint.takeIf { commaText == "," },
+                longPressText = "?".takeIf { commaText == "," },
             )
             keys += KeySpec(
                 "space",
@@ -3135,6 +3196,8 @@ class ZnKeyboardView @JvmOverloads constructor(
                 if (pinyinModeEnabled) "。" else ".",
                 KeyIntent.Dispatch(KeyboardAction.Text(".")),
                 role = KeyRole.Character,
+                longPressHint = exclamationHint.takeIf { !address },
+                longPressText = "!".takeIf { !address },
             )
         }
         keys += KeySpec(
@@ -3176,6 +3239,7 @@ class ZnKeyboardView @JvmOverloads constructor(
                 role = KeyRole.Character,
                 consumesOneShotShift = true,
                 longPressHint = if (digitHints) TOP_ROW_DIGITS[index].toString() else null,
+                longPressText = if (digitHints) TOP_ROW_DIGITS[index].toString() else null,
             )
         }
     }
@@ -3308,7 +3372,12 @@ class ZnKeyboardView @JvmOverloads constructor(
         val consumesOneShotShift: Boolean = false,
         val enabled: Boolean = true,
         val emphasizedWhenDisabled: Boolean = false,
+        /** Small in the key's corner. */
         val longPressHint: String? = null,
+        /** Typed when the key is held. */
+        val longPressText: String? = null,
+        /** Not a key: part of the room the 9-key side column covers. */
+        val sideColumn: Boolean = false,
         val subLabel: String? = null,
         val subLabelStyle: SubLabelStyle = SubLabelStyle.Small,
         /** Drawn as a capsule chip ("EN ▾") inset in its slot, always with a background. */
@@ -3385,6 +3454,7 @@ class ZnKeyboardView @JvmOverloads constructor(
         data object TogglePinyinMode : KeyIntent()
         data object ChooseTranslateLanguage : KeyIntent()
         data object AgentRewrite : KeyIntent()
+        data object AgentPolish : KeyIntent()
         data object OpenClipboard : KeyIntent()
         data object OpenPhrases : KeyIntent()
         data object OpenHelp : KeyIntent()
@@ -3414,6 +3484,8 @@ class ZnKeyboardView @JvmOverloads constructor(
     data class ShortcutRowState(
         val secondRowVisible: Boolean,
         val loading: Boolean = false,
+        /** What is [loading] is 润色, not 翻译. */
+        val polishing: Boolean = false,
         val rewriteEnabled: Boolean = false,
         val aiVisible: Boolean = true,
         /** Something to translate is in the field; without it 翻译 greys out (a tap still says why). */
@@ -3440,14 +3512,11 @@ class ZnKeyboardView @JvmOverloads constructor(
         const val LANGUAGE_KEY_INACTIVE_ALPHA = 0.45f
         const val MIC_HINT_SCALE = 1.5f
         const val TOP_ROW_DIGITS = "1234567890"
-        /** Without the number row, each letter row takes this much more height (the keyboard still ends up shorter). */
-        const val NO_NUMBER_ROW_EXTRA_WEIGHT = 0.2f
+        /** There is no number row, so the letters get taller keys, and the 9-key rows match them. */
+        const val LETTER_ROW_WEIGHT = ImeLayout.STANDARD_ROW_WEIGHT + 0.2f
         const val NINE_KEY_SIDE_SLOTS = 3
-        val NINE_KEY_SIDE_MARKS = listOf("？", "！", "、")
         const val NINE_KEY_SIDE_WEIGHT = 1f
         const val NINE_KEY_MAIN_WEIGHT = 1.35f
-        /** Four rows fill the height five rows take on the 26-key keyboard. */
-        const val NINE_KEY_ROW_SCALE = 1.33f
         const val NINE_KEY_SWIPE_UP_DP = 22f
         const val DISABLED_KEY_ALPHA = 118
         const val DISABLED_CONTENT_ALPHA = 130

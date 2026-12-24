@@ -20,61 +20,61 @@ internal val ZainAppShapes = Shapes(
 )
 
 /**
- * The settings palette, the same in light and dark as the iOS app: one blue accent over cool
+ * The settings palette, the same in light and dark as the iOS app: charcoal and champagne gold over warm
  * greys, white grouped cards on a pale page. surfaceContainer is the card; the higher containers
  * are the fills inside a card (key previews, chips, the track of a switch).
  */
 private val LightSettingsColors = lightColorScheme(
-    primary = Color(0xFF2F6BFF),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE6EDFF),
-    onPrimaryContainer = Color(0xFF0D3AA8),
-    secondary = Color(0xFF4F5B7A),
+    primary = Color(0xFF1C1C1E),
+    onPrimary = Color(0xFFE8D3AB),
+    primaryContainer = Color(0xFFF1E9DA),
+    onPrimaryContainer = Color(0xFF5C431C),
+    secondary = Color(0xFF6B5A3E),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6EDFF),
-    onSecondaryContainer = Color(0xFF0D3AA8),
-    tertiary = Color(0xFF6C5CE7),
-    background = Color(0xFFF4F5FA),
-    onBackground = Color(0xFF12141C),
-    surface = Color(0xFFF4F5FA),
-    onSurface = Color(0xFF12141C),
-    surfaceVariant = Color(0xFFEDEFF5),
-    onSurfaceVariant = Color(0xFF666B7C),
+    secondaryContainer = Color(0xFFF1E9DA),
+    onSecondaryContainer = Color(0xFF5C431C),
+    tertiary = Color(0xFF7A5A28),
+    background = Color(0xFFF4F2EE),
+    onBackground = Color(0xFF1C1C1E),
+    surface = Color(0xFFF4F2EE),
+    onSurface = Color(0xFF1C1C1E),
+    surfaceVariant = Color(0xFFECE9E3),
+    onSurfaceVariant = Color(0xFF6E6A63),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color.White,
     surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFF1F2F7),
-    surfaceContainerHighest = Color(0xFFE4E6EE),
-    outline = Color(0xFFB9BDCB),
-    outlineVariant = Color(0xFFE7E9F0),
+    surfaceContainerHigh = Color(0xFFF5F3EF),
+    surfaceContainerHighest = Color(0xFFE4E0D8),
+    outline = Color(0xFFBDB7AC),
+    outlineVariant = Color(0xFFE9E5DD),
     error = Color(0xFFE5484D),
     errorContainer = Color(0xFFFFE4E4),
     onErrorContainer = Color(0xFF9F1D22),
 )
 
 private val DarkSettingsColors = darkColorScheme(
-    primary = Color(0xFF6F98FF),
-    onPrimary = Color(0xFF071A4D),
-    primaryContainer = Color(0xFF1F2A48),
-    onPrimaryContainer = Color(0xFFD5E0FF),
-    secondary = Color(0xFFAAB4D0),
-    onSecondary = Color(0xFF1A2135),
-    secondaryContainer = Color(0xFF1F2A48),
-    onSecondaryContainer = Color(0xFFD5E0FF),
-    tertiary = Color(0xFFA89BFF),
-    background = Color(0xFF0E0F14),
-    onBackground = Color(0xFFF1F2F6),
-    surface = Color(0xFF0E0F14),
-    onSurface = Color(0xFFF1F2F6),
-    surfaceVariant = Color(0xFF22242D),
-    onSurfaceVariant = Color(0xFFA0A5B5),
-    surfaceContainerLowest = Color(0xFF1A1C24),
-    surfaceContainerLow = Color(0xFF1A1C24),
-    surfaceContainer = Color(0xFF1A1C24),
-    surfaceContainerHigh = Color(0xFF23252F),
-    surfaceContainerHighest = Color(0xFF2D303B),
-    outline = Color(0xFF4A4E5C),
-    outlineVariant = Color(0xFF2A2D38),
+    primary = Color(0xFFD0B183),
+    onPrimary = Color(0xFF1C1C1E),
+    primaryContainer = Color(0xFF3D3528),
+    onPrimaryContainer = Color(0xFFEBD9B8),
+    secondary = Color(0xFFC2B296),
+    onSecondary = Color(0xFF2A241A),
+    secondaryContainer = Color(0xFF3D3528),
+    onSecondaryContainer = Color(0xFFEBD9B8),
+    tertiary = Color(0xFFD0B183),
+    background = Color(0xFF0F0F10),
+    onBackground = Color(0xFFF5F3EF),
+    surface = Color(0xFF0F0F10),
+    onSurface = Color(0xFFF5F3EF),
+    surfaceVariant = Color(0xFF262523),
+    onSurfaceVariant = Color(0xFFA6A199),
+    surfaceContainerLowest = Color(0xFF1C1C1E),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF282725),
+    surfaceContainerHighest = Color(0xFF34322F),
+    outline = Color(0xFF565249),
+    outlineVariant = Color(0xFF2C2A27),
     error = Color(0xFFFF6B6F),
     errorContainer = Color(0xFF4A1E22),
     onErrorContainer = Color(0xFFFFD9DA),
@@ -100,9 +100,10 @@ internal object ZnKeyboardColors {
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerHigh
     val FunctionKey: Color
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerHighest
+    /** Icons, links and chosen things: gold. Filled buttons and switches use the scheme's primary. */
     val Accent: Color
-        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
-    /** Behind a row's icon, and the selected tab. */
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.tertiary
+    /** Behind a row's icon, and what is chosen. */
     val AccentSoft: Color
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primaryContainer
     val OnSurface: Color
@@ -123,7 +124,7 @@ internal object ZnKeyboardColors {
         @Composable @ReadOnlyComposable get() = Color(0xFFF08A24)
     /** The two corners of the faint wash behind the page title. */
     val WashStart: Color
-        @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF18213D) else Color(0xFFDFE8FF)
+        @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF2A241A) else Color(0xFFF1E9DA)
     val WashEnd: Color
-        @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF241A3A) else Color(0xFFEFE6FF)
+        @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF1E1C19) else Color(0xFFECE7DD)
 }

@@ -20,7 +20,7 @@ private fun percentile(values: List<Long>, percent: Int): Long = values.sorted()
 
 fun main(args: Array<String>) {
     val dictionary = File(args[0]).bufferedReader().use { PinyinDictionary.load(it, PinyinFuzzyRule.DEFAULTS) }
-    File(args[0]).resolveSibling("trade.tsv").bufferedReader().use(dictionary::addWords)
+    File(args[0]).resolveSibling("trade.tsv").bufferedReader().use { dictionary.addWords(it) }
     val model = RandomAccessFile(args[1], "r").use { file ->
         PinyinLanguageModel.load(file.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()))
     }
@@ -47,7 +47,8 @@ fun main(args: Array<String>) {
                 scored++
                 if (PinyinEngine.visibleOrderChanged(base, result)) changed++
             }
-            out.appendLine("$at\t$input\t$result")
+            // The reference engine has no everyday words, and none are loaded here: the field is always false.
+            out.appendLine("$at\t$input\t$result".replace(", everyday=false", ""))
         }
     }
     dictionary.learn("你好", listOf("ni", "hao"), 4)

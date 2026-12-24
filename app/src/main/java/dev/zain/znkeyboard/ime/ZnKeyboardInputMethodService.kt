@@ -18,6 +18,7 @@ import android.util.Log
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
@@ -35,6 +36,7 @@ import dev.zain.znkeyboard.isWorthReading
 import dev.zain.znkeyboard.translateForReading
 import dev.zain.znkeyboard.constants.AgentDefaults
 import dev.zain.znkeyboard.constants.TranslateLanguage
+import dev.zain.znkeyboard.constants.TranslateStyle
 import dev.zain.znkeyboard.constants.KeyboardDefaults
 import dev.zain.znkeyboard.constants.ImeColors
 import dev.zain.znkeyboard.typing.AdaptiveTypingEngine
@@ -97,9 +99,6 @@ class ZnKeyboardInputMethodService : InputMethodService(),
     private var chineseKeyboard = KeyboardSettings.ChineseKeyboard.Qwerty
     /** The spellings shown beside the 9-key grid, in the order NineKeySpelling indexes them. */
     private var nineKeySpellingOptions: List<String> = emptyList()
-    /** Every spelling for the digits, and which page of them the list shows when they don't fit. */
-    private var nineKeySpellingAll: List<String> = emptyList()
-    private var nineKeySpellingPage = 0
     @Volatile private var strokeIndex: StrokeIndex? = null
     private var strokeIndexLoading = false
     private var pinyinCandidates: List<PinyinEngine.Candidate> = emptyList()
@@ -166,6 +165,10 @@ class ZnKeyboardInputMethodService : InputMethodService(),
 
     /** The leaf menu's keyboard choice, over the keys below the candidate strip while open. */
     private var keyboardPicker: KeyboardPickerView? = null
+    private var languagePanel: LanguagePanelView? = null
+    /** The tall key left of the 9-key letters: spellings while composing, marks otherwise. */
+    private var sideColumn: NineKeySideColumn? = null
+    private var sideColumnBounds: android.graphics.Rect? = null
     private var phrasesPanelView: PhrasesPanelView? = null
     private var helpPanelView: HelpPanelView? = null
     private var clipboardSearchView: ClipboardSearchView? = null
@@ -288,6 +291,14 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                 ),
             )
+            addView(
+                NineKeySideColumn(this@ZnKeyboardInputMethodService).also { column ->
+                    sideColumn = column
+                    column.visibility = View.GONE
+                    column.onPick = ::onSideColumnPicked
+                },
+                FrameLayout.LayoutParams(0, 0),
+            )
             addView(candidateBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0))
             addView(candidatePanel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0))
             addView(
@@ -295,6 +306,13 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                     keyboardPicker = picker
                     picker.visibility = View.GONE
                     picker.onPick = { index -> onChineseKeyboardSelected(index) }
+                },
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0),
+            )
+            addView(
+                LanguagePanelView(this@ZnKeyboardInputMethodService).also { panel ->
+                    languagePanel = panel
+                    panel.visibility = View.GONE
                 },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0),
             )
@@ -308,6 +326,11 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                 candidateBar.post { candidateBar.layoutParams = params }
             }
             candidateStripBottom = bottom
+        }
+        keyboard.onSideColumnChanged = { bounds ->
+            sideColumnBounds = bounds
+            // Reported from the keyboard's own layout pass; apply on the next frame.
+            keyboard.post(::refreshSideColumn)
         }
         return LinearLayout(this).apply {
             inputRoot = this
@@ -367,6 +390,11 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         if (appliedThemeSignature != null && themeSignature != appliedThemeSignature) {
             setInputView(onCreateInputView())
         }
+        // The system's own buttons under the keys: dark on a light keyboard, or they can't be seen.
+        window?.window?.insetsController?.setSystemBarsAppearance(
+            if (ImeColors.IS_DARK) 0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+        )
         typingEngine.resetIfGenerationChanged(KeyboardSettings.readTypingModelGeneration(this))
         typingEngine.personalizationAllowed = isPersonalizationAllowed(info)
         pendingOwnSelectionUpdates = 0
@@ -645,9 +673,14 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         deleteClipboardHistoryText(text)
     }
 
-    override fun onAgentRewriteRequested() {
+    override fun onAgentRewriteRequested() = startRewrite(translates = true)
+
+    /** 润色: the same text put right in its own language. */
+    override fun onAgentPolishRequested() = startRewrite(translates = false)
+
+    private fun startRewrite(translates: Boolean) {
         if (openAiSettingsIfUnset()) return
-        rewriteTranslates = true
+        rewriteTranslates = translates
         // Rewrite reads the field, so turn pending pinyin into characters first.
         commitPinyinWholeTop()
         startRewriteFromCurrentEditor()
@@ -688,15 +721,8 @@ class ZnKeyboardInputMethodService : InputMethodService(),
 
     override fun onChineseKeyboardMenuRequested() {
         val picker = keyboardPicker ?: return
-        val height = (keyboardView?.height ?: 0) - candidateStripBottom
-        if (height <= 0) return
-        val params = picker.layoutParams as FrameLayout.LayoutParams
-        if (params.topMargin != candidateStripBottom || params.height != height) {
-            params.topMargin = candidateStripBottom
-            params.height = height
-            picker.layoutParams = params
-        }
-        pinyinBar?.renderKeyboardPicker(t("选择键盘", "Choose keyboard"))
+        if (!placeOverKeys(picker)) return
+        pinyinBar?.renderPanelHeader(t("选择键盘", "Choose keyboard"))
         picker.show(
             listOf(t("全键", "26-key"), t("九键", "9-key"), t("笔画", "Stroke")),
             KeyboardSettings.ChineseKeyboard.entries.indexOf(chineseKeyboard),
@@ -834,7 +860,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
             view.setFunctionKeyBackgroundsEnabled(KeyboardSettings.readFunctionKeyBackgroundsEnabled(this))
             view.setKeyHapticsEnabled(KeyboardSettings.readKeyHapticsEnabled(this))
             view.setKeyPreviewEnabled(KeyboardSettings.readKeyPreviewEnabled(this))
-            view.setNumberRowVisible(KeyboardSettings.readNumberRowEnabled(this))
+            view.setLayoutTipVisible(!KeyboardSettings.readLayoutTipShown(this))
             view.setVoiceInputEnabled(KeyboardSettings.isVoiceInputAvailable(this))
             view.setVoiceTipVisible(KeyboardSettings.isVoiceInputAvailable(this) && !KeyboardSettings.readVoiceTipShown(this))
             view.setUpperRowKeyIds(KeyboardSettings.readUpperRowKeyIds(this))
@@ -906,7 +932,13 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         reviewView.renderReview(
             review.replacementText,
             chinese = pinyinModeEnabled,
-            title = if (rewriteTranslates) t("✓ 翻译 → ${language.chineseName}", "✓ Translated → ${language.name}") else null,
+            title = if (rewriteTranslates) {
+                val style = KeyboardSettings.readTranslateStyle(this)
+                t("✓ 翻译 → ${language.chineseName}", "✓ Translated → ${language.name}") +
+                    if (style == TranslateStyle.Auto) "" else " · ${t(style.chineseName, style.englishName)}"
+            } else {
+                t("✓ 润色", "✓ Polished")
+            },
         )
         activeSurface = KeyboardSurface.Review
         swapKeyboardSurface(reviewView)
@@ -933,6 +965,8 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         val container = keyboardContainer ?: return
         if (surface !== keyboardView) commitPinyinRaw()
         keyboardPicker?.hide()
+        languagePanel?.hide()
+        refreshSideColumn()
         if (surface === keyboardView) {
             renderPinyinBar()
         } else {
@@ -1081,9 +1115,21 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         }
     }
 
-    override fun onInputMethodPickerRequested() {
-        getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    /** Holding 中/英: the full keyboard and 九宫格 swap places. */
+    override fun onChineseLayoutSwitchRequested() {
+        KeyboardSettings.saveLayoutTipShown(this)
+        keyboardView?.setLayoutTipVisible(false)
+        if (pinyinComposing.isNotEmpty()) updatePinyinComposition("")
+        setChineseKeyboard(
+            if (chineseKeyboard.isNineKey) KeyboardSettings.ChineseKeyboard.Qwerty else KeyboardSettings.ChineseKeyboard.NineKeyPinyin,
+            save = true,
+        )
+        // Both are Chinese keyboards, so holding it while typing English goes to Chinese.
+        if (!pinyinWanted()) onPinyinModeToggled()
+        renderPinyinBar()
     }
+
+    override fun onLayoutTipShown() = KeyboardSettings.saveLayoutTipShown(this)
 
     /** The system's language switcher picked one of our subtypes: follow it. */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -1127,9 +1173,13 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         )
     }
 
-    /** Chinese names on the Chinese keyboard, codes on the English one. */
+    /** On keys, short: 英 on the Chinese keyboard, EN on the English one. */
     private fun languageLabel(language: TranslateLanguage): String =
-        if (pinyinWanted()) language.chineseName else language.code
+        if (pinyinWanted()) language.shortName else language.code
+
+    /** In lists, in full. */
+    private fun languageName(language: TranslateLanguage): String =
+        if (pinyinWanted()) language.chineseName else language.name
 
     override fun onTranslateLanguageMenuRequested() {
         val bar = pinyinBar ?: return
@@ -1137,16 +1187,46 @@ class ZnKeyboardInputMethodService : InputMethodService(),
             renderPinyinBar()
             return
         }
-        val current = KeyboardSettings.readAgentTranslateTarget(this)
-        bar.renderLanguageChoices(
-            t("翻译为", "Translate to"),
-            AgentDefaults.TRANSLATE_LANGUAGES.map(::languageLabel),
-            AgentDefaults.TRANSLATE_LANGUAGES.indexOf(current),
+        showLanguagePanel(
+            t("翻译成", "Translate to"),
+            KeyboardSettings.readAgentTranslateTarget(this),
+            KeyboardSettings.readTranslateStyle(this),
+            onPick = ::onTranslateLanguagePicked,
         )
     }
 
-    override fun onTranslateLanguageSelected(index: Int) {
-        val language = AgentDefaults.TRANSLATE_LANGUAGES.getOrNull(index) ?: return
+    /** The languages over the keys, with the styles above them when [style] is given. */
+    private fun showLanguagePanel(title: String, current: TranslateLanguage, style: TranslateStyle?, onPick: (TranslateLanguage) -> Unit) {
+        val panel = languagePanel ?: return
+        if (!placeOverKeys(panel)) return
+        pinyinBar?.renderPanelHeader(title)
+        panel.onPick = { index -> AgentDefaults.TRANSLATE_LANGUAGES.getOrNull(index)?.let(onPick) }
+        panel.onStyle = { index ->
+            TranslateStyle.entries.getOrNull(index)?.let { KeyboardSettings.saveTranslateStyle(this, it) }
+        }
+        panel.show(
+            languages = AgentDefaults.TRANSLATE_LANGUAGES.map(::languageName),
+            selected = AgentDefaults.TRANSLATE_LANGUAGES.indexOf(current),
+            styleTitle = t("风格", "Style"),
+            styles = if (style == null) emptyList() else TranslateStyle.entries.map { t(it.chineseName, it.englishName) },
+            selectedStyle = style?.ordinal ?: -1,
+        )
+    }
+
+    /** Puts [view] over the keys, under the toolbar; false before the keyboard is laid out. */
+    private fun placeOverKeys(view: View): Boolean {
+        val height = (keyboardView?.height ?: 0) - candidateStripBottom
+        if (height <= 0) return false
+        val params = view.layoutParams as FrameLayout.LayoutParams
+        if (params.topMargin != candidateStripBottom || params.height != height) {
+            params.topMargin = candidateStripBottom
+            params.height = height
+            view.layoutParams = params
+        }
+        return true
+    }
+
+    private fun onTranslateLanguagePicked(language: TranslateLanguage) {
         KeyboardSettings.saveAgentTranslateTarget(this, language.code)
         refreshRewriteLabel()
         renderPinyinBar()
@@ -1268,7 +1348,9 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                         .also { dictionary ->
                             dictionary.languageModel = loadPinyinLanguageModel(appContext)
                             runCatching {
-                                appContext.assets.open(TRADE_WORDS_ASSET).bufferedReader(Charsets.UTF_8).use(dictionary::addWords)
+                                appContext.assets.open(TRADE_WORDS_ASSET).bufferedReader(Charsets.UTF_8).use { dictionary.addWords(it) }
+                                appContext.assets.open(EVERYDAY_WORDS_ASSET).bufferedReader(Charsets.UTF_8)
+                                    .use { dictionary.addWords(it, PinyinDictionary.WordList.Everyday) }
                             }
                         }
                 for (word in saved?.words() ?: snapshot.orEmpty()) dictionary.learn(word.text, word.syllables, word.uses)
@@ -1507,12 +1589,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
             }
             is KeyboardAction.NineKeySpelling -> {
                 val spelling = nineKeySpellingOptions.getOrNull(action.index) ?: return true
-                if (spelling == NINE_KEY_MORE_SPELLINGS) {
-                    nineKeySpellingPage++
-                    refreshNineKeySpellings()
-                } else {
-                    updatePinyinComposition(NineKeyEngine.lock(pinyinComposing, spelling))
-                }
+                updatePinyinComposition(NineKeyEngine.lock(pinyinComposing, spelling))
                 return true
             }
             is KeyboardAction.Stroke -> {
@@ -1689,29 +1766,47 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         }
     }
 
+    /** The column sits where the keyboard left room for it, and only while the keys show. */
+    private fun refreshSideColumn() {
+        val column = sideColumn ?: return
+        val bounds = sideColumnBounds?.takeIf { activeSurface == KeyboardSurface.Keyboard || activeSurface == KeyboardSurface.ClipboardSearch }
+        if (bounds == null) {
+            column.visibility = View.GONE
+            return
+        }
+        val params = column.layoutParams as FrameLayout.LayoutParams
+        if (params.leftMargin != bounds.left || params.topMargin != bounds.top || params.width != bounds.width() || params.height != bounds.height()) {
+            params.leftMargin = bounds.left
+            params.topMargin = bounds.top
+            params.width = bounds.width()
+            params.height = bounds.height()
+            column.layoutParams = params
+        }
+        column.hapticsEnabled = KeyboardSettings.readKeyHapticsEnabled(this)
+        column.visibility = View.VISIBLE
+    }
+
+    private fun onSideColumnPicked(index: Int) {
+        if (nineKeySpellingOptions.isNotEmpty()) {
+            onKeyboardAction(KeyboardAction.NineKeySpelling(index), ModifierState(ctrl = false, alt = false))
+        } else {
+            NineKeySideColumn.MARKS.getOrNull(index)?.let {
+                onKeyboardAction(KeyboardAction.Text(it), ModifierState(ctrl = false, alt = false))
+            }
+        }
+    }
+
     /** The spelling list beside the 9-key grid follows the digits not yet locked. */
     private fun refreshNineKeySpellings() {
         val dictionary = pinyinDictionary
-        val all = if (
+        nineKeySpellingOptions = if (
             chineseKeyboard == KeyboardSettings.ChineseKeyboard.NineKeyPinyin && pinyinComposing.isNotEmpty() && dictionary != null
         ) {
             NineKeyEngine.spellings(pinyinComposing, dictionary)
         } else {
             emptyList()
         }
-        if (all != nineKeySpellingAll) {
-            nineKeySpellingAll = all
-            nineKeySpellingPage = 0
-        }
-        // More than fit (586: luo, lun, jun, kun, kuo…): two per page and 更多 turns the page.
-        nineKeySpellingOptions = if (all.size <= NINE_KEY_SPELLING_SLOTS) {
-            all
-        } else {
-            val perPage = NINE_KEY_SPELLING_SLOTS - 1
-            val pages = (all.size + perPage - 1) / perPage
-            all.drop(nineKeySpellingPage % pages * perPage).take(perPage) + NINE_KEY_MORE_SPELLINGS
-        }
-        keyboardView?.setNineKeySpellings(nineKeySpellingOptions.takeIf { pinyinComposing.isNotEmpty() })
+        sideColumn?.show(nineKeySpellingOptions.ifEmpty { NineKeySideColumn.MARKS })
     }
 
     /** Switches between 26-key, 9-key pinyin and stroke input; [save] remembers it as the setting. */
@@ -1875,8 +1970,9 @@ class ZnKeyboardInputMethodService : InputMethodService(),
     }
 
     private fun renderPinyinBar() {
-        // Whatever the bar shows next, the keyboard picker is over: back to the keys.
+        // Whatever the bar shows next, a panel of choices is over: back to the keys.
         keyboardPicker?.hide()
+        languagePanel?.hide()
         // Every change to the composition ends here, so the spelling list follows it too.
         refreshNineKeySpellings()
         val bar = pinyinBar ?: return
@@ -1965,7 +2061,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
     }
 
     private fun readingHeader(): String =
-        t("译文 · ${languageLabel(KeyboardSettings.readReadingTarget(this))} ▾", "Translation · ${KeyboardSettings.readReadingTarget(this).code} ▾")
+        t("译文 · ${KeyboardSettings.readReadingTarget(this).chineseName} ▾", "Translation · ${KeyboardSettings.readReadingTarget(this).code} ▾")
 
     private fun startReading() {
         val text = readingSource ?: return
@@ -2012,16 +2108,15 @@ class ZnKeyboardInputMethodService : InputMethodService(),
             renderPinyinBar()
             return
         }
-        val languages = AgentDefaults.TRANSLATE_LANGUAGES
-        bar.renderReadingLanguageChoices(
+        showLanguagePanel(
             t("译文语言", "Translate to"),
-            languages.map(::languageLabel),
-            languages.indexOf(KeyboardSettings.readReadingTarget(this)),
+            KeyboardSettings.readReadingTarget(this),
+            style = null,
+            onPick = ::onReadingLanguagePicked,
         )
     }
 
-    override fun onReadingLanguageSelected(index: Int) {
-        val language = AgentDefaults.TRANSLATE_LANGUAGES.getOrNull(index) ?: return
+    private fun onReadingLanguagePicked(language: TranslateLanguage) {
         KeyboardSettings.saveReadingTarget(this, language.code)
         renderPinyinBar()
         startReading()
@@ -2032,8 +2127,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         val keyboard = keyboardView ?: return null
         if (!keyboard.candidateStripHidesRewrite) return null
         return PinyinCandidateBar.Tools(
-            translateLabel = AgentDefaults.TRANSLATE_REWRITE_LABEL,
-            languageLabel = languageLabel(KeyboardSettings.readAgentTranslateTarget(this)),
+            polishLabel = t(AgentDefaults.POLISH_LABEL, AgentDefaults.POLISH_LABEL_EN),
             enabled = keyboard.rewriteAvailable,
         )
     }
@@ -2747,6 +2841,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                     loadPromptAsset(TRANSLATE_PROMPT_ASSET, fallback = "")
                         .replace(AgentDefaults.TRANSLATE_LANGUAGE_PLACEHOLDER, translateTarget.name),
                 )
+                add(KeyboardSettings.readTranslateStyle(this@ZnKeyboardInputMethodService).prompt)
             }
         }
             .filter { it.isNotBlank() }
@@ -3029,6 +3124,9 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                     loadPromptAsset(TRANSLATE_PROMPT_ASSET, fallback = "")
                         .replace(AgentDefaults.TRANSLATE_LANGUAGE_PLACEHOLDER, translateTarget.name),
                 )
+                add(KeyboardSettings.readTranslateStyle(this@ZnKeyboardInputMethodService).prompt)
+            } else {
+                add(loadPromptAsset(AgentDefaults.POLISH_PROMPT_ASSET, fallback = ""))
             }
         }
             .filter { it.isNotBlank() }
@@ -3063,7 +3161,10 @@ class ZnKeyboardInputMethodService : InputMethodService(),
 
         if (normalized == target.originalText.trim()) {
             restoreSelectionIfNeeded(target)
-            showAgentError(t("没有需要修改的地方。", "Nothing to change."))
+            showAgentError(
+                if (rewriteTranslates) t("没有需要修改的地方。", "Nothing to change.")
+                else t("这段文字已经通顺，不用修改。", "This already reads well. Nothing to change."),
+            )
             return
         }
 
@@ -3111,6 +3212,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
                 // Numbers and phone numbers have nothing to polish or translate, nor use for @ & % ?.
                 secondRowVisible = visible && !shouldUsePhonePadMode(currentEditorInfo),
                 loading = agentLoading,
+                polishing = agentLoading && !rewriteTranslates,
                 // Without an API key these stay tappable: a tap opens the page to add one.
                 rewriteEnabled = visible && isRewriteAvailable(),
                 // A password field keeps the clipboard (pasting is common) but never offers AI.
@@ -3333,6 +3435,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         const val PINYIN_DICTIONARY_ASSET = "pinyin/dict.tsv"
         const val ENGLISH_WORDS_ASSET = "pinyin/english.txt"
         const val TRADE_WORDS_ASSET = "pinyin/trade.tsv"
+        const val EVERYDAY_WORDS_ASSET = "pinyin/everyday.tsv"
         private const val PINYIN_LEARNING_SAVE_DELAY_MS = 3_000L
         const val PINYIN_LANGUAGE_MODEL_ASSET = "pinyin/lm.bin"
         const val MAX_PINYIN_PREDICTIONS = 16
@@ -3350,9 +3453,6 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         const val DOUBLE_SPACE_PERIOD_WINDOW_MS = 700L
         const val REQUEST_TIMEOUT_MS = AgentDefaults.REQUEST_TIMEOUT_MS
         const val STROKE_ASSET = "stroke/strokes.tsv"
-        const val NINE_KEY_SPELLING_SLOTS = 3
-        /** The last spelling slot when more spellings than slots: turns to the next ones. */
-        const val NINE_KEY_MORE_SPELLINGS = "更多"
         const val CONNECT_TIMEOUT_MS = AgentDefaults.CONNECT_TIMEOUT_MS
         const val MIN_REWRITE_LLM_TOKENS = AgentDefaults.MIN_REWRITE_LLM_TOKENS
         const val MAX_REWRITE_LLM_TOKENS = AgentDefaults.MAX_REWRITE_LLM_TOKENS
