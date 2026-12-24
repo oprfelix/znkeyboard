@@ -73,6 +73,8 @@ object KeyboardSettings {
     private const val KEY_ANONYMOUS_STATS = "anonymous_stats"
     private const val KEY_UPDATE_DISMISSED_VERSION = "update_dismissed_version"
     private const val KEY_CHINESE_KEYBOARD = "chinese_keyboard"
+    private const val KEY_READING_COUNT = "reading_count"
+    private const val KEY_PRACTICE_OFFERED = "practice_offered"
     private const val KEY_UPDATE_NOTIFIED_VERSION = "update_notified_version"
     private const val KEY_KEYBOARD_THEME = "keyboard_theme"
     private const val KEY_TYPING_MODEL_GENERATION = "typing_model_generation"
@@ -242,7 +244,11 @@ object KeyboardSettings {
         saveFlag(context, KEY_DOUBLE_SPACE_PERIOD_ENABLED, enabled)
 
     /** Whether letters go to the pinyin composer (中) instead of straight into the field (EN). */
-    fun readPinyinModeEnabled(context: Context) = readFlag(context, KEY_PINYIN_MODE_ENABLED, false)
+    /** Null until 中/英 is first chosen, in the keyboard or in the system's list. */
+    fun readPinyinModeEnabled(context: Context): Boolean? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .takeIf { it.contains(KEY_PINYIN_MODE_ENABLED) }
+            ?.getBoolean(KEY_PINYIN_MODE_ENABLED, false)
 
     /** How Chinese is typed: 26-key pinyin, or the 9-key grid with pinyin or strokes. */
     enum class ChineseKeyboard(val id: String) {
@@ -366,6 +372,21 @@ object KeyboardSettings {
             .putStringSet(KEY_PINYIN_FUZZY_RULES, rules.mapTo(mutableSetOf()) { it.id })
             .apply()
     }
+
+    /** How many copied messages have been translated on the keyboard; none yet, and the app offers a try. */
+    fun readReadingCount(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_READING_COUNT, 0)
+
+    fun readReadingTried(context: Context): Boolean = readReadingCount(context) > 0
+
+    fun noteReading(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_READING_COUNT, readReadingCount(context) + 1)
+            .apply()
+    }
+
+    fun readPracticeOffered(context: Context) = readFlag(context, KEY_PRACTICE_OFFERED, false)
+    fun savePracticeOffered(context: Context) = saveFlag(context, KEY_PRACTICE_OFFERED, true)
 
     /** Drops snippet data saved by versions that still had snippets. */
     fun deleteLegacySnippetData(context: Context) {

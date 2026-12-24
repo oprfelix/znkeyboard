@@ -1,8 +1,5 @@
 package dev.zain.znkeyboard
 
-import android.content.Intent
-import android.provider.Settings
-import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,53 +73,60 @@ internal fun SettingsPageTitle(title: String, onBack: (() -> Unit)?, onOpenAbout
 }
 
 /**
- * The next step still needed (turn the keyboard on, switch to it, add an API key), or one quiet
- * line when all is ready. Refreshes when the window regains focus, back from the system's settings.
+ * The next step still needed (turn the keyboard on, switch to it, add an API key), once a try of
+ * translating, or one quiet line when all is ready. Refreshes when the window regains focus, back from the system's settings.
  */
 @Composable
-internal fun HomeStatus(providerName: String, aiConfigured: Boolean, onOpenAi: () -> Unit) {
+internal fun HomeStatus(
+    providerName: String,
+    aiConfigured: Boolean,
+    aiEnabled: Boolean,
+    onOpenAi: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenPractice: () -> Unit,
+) {
     val context = LocalContext.current
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     var status by remember { mutableStateOf(readImeSetupStatus(context)) }
     LaunchedEffect(windowFocused) {
         if (windowFocused) status = readImeSetupStatus(context)
     }
-    if (status.enabled && status.selected) {
-        if (aiConfigured) ReadyLine(providerName, onOpenAi) else MissingKeyCard(onOpenAi)
-        return
-    }
-    SettingsCard {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SettingsIconTile(R.drawable.ic_keyboard_24)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (!status.enabled) stringResource(R.string.setup_turn_on) else stringResource(R.string.setup_switch),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (!status.enabled) stringResource(R.string.setup_step1) else stringResource(R.string.setup_step2),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ZnKeyboardColors.Muted,
-                )
-            }
-            if (!status.enabled) {
-                Button(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                }) { Text(stringResource(R.string.action_enable)) }
-            } else {
-                Button(onClick = {
-                    context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-                }) { Text(stringResource(R.string.action_choose)) }
-            }
-        }
+    val ready = status.enabled && status.selected
+    var practiceOffered by remember { mutableStateOf(KeyboardSettings.readPracticeOffered(context) || KeyboardSettings.readReadingTried(context)) }
+    when {
+        !status.enabled -> StatusCard(
+            stringResource(R.string.home_off_title),
+            stringResource(R.string.home_off_detail),
+            stringResource(R.string.guide_open),
+            onOpenGuide,
+        )
+        !ready -> StatusCard(
+            stringResource(R.string.home_almost_title),
+            stringResource(R.string.home_almost_detail),
+            stringResource(R.string.home_almost_action),
+            onOpenGuide,
+        )
+        !aiConfigured -> StatusCard(
+            stringResource(R.string.home_no_key_title),
+            stringResource(R.string.home_no_key_detail),
+            stringResource(R.string.home_no_key_action),
+            onOpenAi,
+        )
+        aiEnabled && !practiceOffered -> StatusCard(
+            stringResource(R.string.practice_title),
+            stringResource(R.string.practice_offer),
+            stringResource(R.string.practice_action),
+            // Offered once: whoever has seen it knows where translation is.
+            onClick = {
+                KeyboardSettings.savePracticeOffered(context)
+                practiceOffered = true
+                onOpenPractice()
+            },
+            offer = true,
+        )
+        else -> ReadyLine(providerName, onOpenAi)
     }
 }
-
 
 @Composable
 private fun ReadyLine(providerName: String, onOpenAi: () -> Unit) {
@@ -137,26 +141,31 @@ private fun ReadyLine(providerName: String, onOpenAi: () -> Unit) {
     }
 }
 
+/** What to do next, and the button that does it; [offer] for something that is not missing. */
 @Composable
-private fun MissingKeyCard(onOpenAi: () -> Unit) {
+private fun StatusCard(title: String, detail: String, action: String, onClick: () -> Unit, offer: Boolean = false) {
     SettingsCard {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.clickable(onClick = onOpenAi).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_info_24), contentDescription = null, tint = ZnKeyboardColors.Warning)
+            Icon(
+                painterResource(if (offer) R.drawable.ic_translate_24 else R.drawable.ic_info_24),
+                contentDescription = null,
+                tint = if (offer) ZnKeyboardColors.Accent else ZnKeyboardColors.Warning,
+            )
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.home_no_key_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.home_no_key_detail), style = MaterialTheme.typography.bodySmall, color = ZnKeyboardColors.Muted)
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = ZnKeyboardColors.Muted)
             }
-            Button(onClick = onOpenAi) { Text(stringResource(R.string.home_no_key_action)) }
+            Button(onClick = onClick) { Text(action) }
         }
     }
 }
 
 @Composable
-private fun LeadsChevron() {
+internal fun LeadsChevron() {
     Icon(
         painter = painterResource(R.drawable.ic_chevron_left_24),
         contentDescription = null,

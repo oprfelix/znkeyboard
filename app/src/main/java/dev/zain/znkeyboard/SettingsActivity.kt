@@ -174,7 +174,10 @@ class SettingsActivity : ComponentActivity() {
         UsageStats.markUsed(this)
         val appContext = applicationContext
         Thread({ UsageStats.pingIfDue(appContext) }, "ZnKeyboardUsagePing").start()
-        askForNotificationsOnce()
+        // From the keyboard itself, the keyboard is on.
+        val guide = savedInstanceState == null && !openAiRequest.value && OnboardingGate.shouldShow(this)
+        // Not on the guide's first run: the next time the app is opened is soon enough.
+        if (!guide && savedInstanceState == null) askForNotificationsOnce()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -185,24 +188,42 @@ class SettingsActivity : ComponentActivity() {
         setContent {
             ZnKeyboardTheme {
                 val stateHolder = rememberSaveableStateHolder()
-                var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
+                var screen by rememberSaveable { mutableStateOf(if (guide) AppScreen.Guide else AppScreen.Settings) }
+                fun closeGuide() {
+                    OnboardingGate.markSeen(this)
+                    screen = AppScreen.Settings
+                }
                 AnimatedContent(
-                    targetState = shortcutsOpen,
+                    targetState = screen,
                     transitionSpec = {
-                        if (targetState) {
+                        if (targetState != AppScreen.Settings) {
                             (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
                         } else {
                             (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
                         }
                     },
                     label = "settings-screen",
-                ) { open ->
-                    if (open) {
-                        ShortcutsScreen(onBack = { shortcutsOpen = false })
-                    } else {
-                        stateHolder.SaveableStateProvider("settings") {
+                ) { shown ->
+                    when (shown) {
+                        AppScreen.Shortcuts -> ShortcutsScreen(onBack = { screen = AppScreen.Settings })
+                        AppScreen.Guide -> OnboardingScreen(
+                            onDone = ::closeGuide,
+                            onOpenAi = {
+                                openAiRequest.value = true
+                                closeGuide()
+                            },
+                            onPractice = {
+                                KeyboardSettings.savePracticeOffered(this@SettingsActivity)
+                                closeGuide()
+                                screen = AppScreen.Practice
+                            },
+                        )
+                        AppScreen.Practice -> PracticeScreen(onBack = { screen = AppScreen.Settings })
+                        AppScreen.Settings -> stateHolder.SaveableStateProvider("settings") {
                             SettingsScreen(
-                                onOpenShortcuts = { shortcutsOpen = true },
+                                onOpenShortcuts = { screen = AppScreen.Shortcuts },
+                                onOpenGuide = { screen = AppScreen.Guide },
+                                onOpenPractice = { screen = AppScreen.Practice },
                                 showUpdateRequested = showUpdateRequest.value,
                                 onShowUpdateHandled = { showUpdateRequest.value = false },
                                 openAiRequested = openAiRequest.value,
@@ -238,10 +259,14 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
+private enum class AppScreen { Settings, Shortcuts, Guide, Practice }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(
     onOpenShortcuts: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenPractice: () -> Unit,
     showUpdateRequested: Boolean = false,
     onShowUpdateHandled: () -> Unit = {},
     openAiRequested: Boolean = false,
@@ -487,7 +512,10 @@ private fun SettingsScreen(
                     HomeStatus(
                         providerName = providerLabel(agentProviderType),
                         aiConfigured = agentApiKey.isNotBlank(),
+                        aiEnabled = agentModeEnabled,
                         onOpenAi = { selectedDestinationId = SettingsDestination.Ai.id },
+                        onOpenGuide = onOpenGuide,
+                        onOpenPractice = onOpenPractice,
                     )
                     LanguagesCard(
                         replyTarget = agentTranslateTarget,

@@ -841,7 +841,7 @@ class ZnKeyboardInputMethodService : InputMethodService(),
     }
 
     private fun applyKeyboardSettings() {
-        pinyinModeEnabled = KeyboardSettings.readPinyinModeEnabled(this)
+        pinyinModeEnabled = KeyboardSettings.readPinyinModeEnabled(this) ?: firstPinyinMode()
         keyboardView?.setPinyinMode(pinyinWanted())
         if (activeSurface != KeyboardSurface.ClipboardSearch) keyboardView?.setEnterLabel(resolveEnterLabel(currentEditorInfo))
         refreshRewriteLabel()
@@ -1141,6 +1141,14 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         val pinyin = newSubtype?.isPinyin() ?: return
         if (pinyin != pinyinModeEnabled) setPinyinMode(pinyin)
+    }
+
+    /** A new user's first keyboard is the one picked in the system's list, or else the phone's language. */
+    private fun firstPinyinMode(): Boolean {
+        val picked = runCatching { getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype }.getOrNull()
+        val pinyin = picked?.isPinyin() ?: (resources.configuration.locales[0]?.language == "zh")
+        KeyboardSettings.savePinyinModeEnabled(this, pinyin)
+        return pinyin
     }
 
     private fun InputMethodSubtype.isPinyin(): Boolean = languageTag.startsWith("zh") || locale.startsWith("zh")
@@ -2085,7 +2093,10 @@ class ZnKeyboardInputMethodService : InputMethodService(),
         readingNeedsSettings = state is ReadingState.Failed && state.needsSettings
         when (state) {
             ReadingState.Working -> Unit
-            is ReadingState.Done -> readingCard?.showResult(readingHeader(), state.translation)
+            is ReadingState.Done -> {
+                KeyboardSettings.noteReading(this)
+                readingCard?.showResult(readingHeader(), state.translation)
+            }
             is ReadingState.Failed -> readingCard?.showResult(
                 readingHeader(),
                 state.message,
