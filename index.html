@@ -297,11 +297,10 @@ nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
 .platform ul li { margin: 4px 0; }
 .platform .btn { margin-top: auto; width: 100%; font-size: 16px; padding: 12px 18px; }
 .platform .meta { text-align: center; }
-/* iPhone: App Store first, the beta under it, and where each is available */
-.platform .btns { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
-.platform .btns .btn { margin-top: 0; }
-.platform .notice { display: flex; gap: 8px; margin-top: 4px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.55; color: var(--muted); background: color-mix(in srgb, var(--blue) 7%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 18%, transparent); }
-.platform .notice svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--blue); }
+/* Where the iPhone app is available: under the cards, so one card's note doesn't stretch all four */
+.ios-note { display: flex; justify-content: center; gap: 8px; width: fit-content; max-width: 100%; margin: 20px auto 0; padding: 10px 16px; border-radius: 12px; font-size: 14px; line-height: 1.55; color: var(--muted); background: color-mix(in srgb, var(--blue) 7%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 18%, transparent); }
+.ios-note svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--blue); }
+.ios-note b { font-weight: 600; color: var(--ink); }
 #hero-meta a { white-space: nowrap; }
 /* Usage numbers: one centred band, numbers in the headline's gradient */
 .stats { padding: 0 0 24px; }
@@ -829,11 +828,8 @@ footer .links a { margin-right: 18px; }
           <li data-en="Whole-sentence pinyin with AI ranking, correction and 9-key">整句拼音（AI 排序）、按键纠错和九宫格</li>
           <li data-en="Requires iOS 16 or later">需要 iOS 16 及以上</li>
         </ul>
-        <div class="btns">
-          <a class="btn" href="https://apps.apple.com/app/id6831530705" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg><span data-en="Download on the App Store">App Store 下载</span></a>
-          <a class="btn ghost" id="ios-link" href="https://testflight.apple.com/join/8YzSZYwx" target="_blank" rel="noopener"><span data-en="Install beta (TestFlight)">安装测试版（TestFlight）</span></a>
-        </div>
-        <div class="notice"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.6v.1" stroke-linecap="round"/></svg><span data-en="Not yet on the App Store in mainland China while our ICP filing is under review: install the beta there. For the beta, install TestFlight first, then open the link in Safari.">中国大陆 App Store 暂未上架（ICP 备案审批中）。中国大陆 Apple ID 请先安装测试版；已有海外 Apple ID 的用户可以直接在 App Store 下载。测试版需先装 TestFlight，再用 Safari 打开链接。</span></div>
+        <a class="btn" href="https://apps.apple.com/app/id6831530705" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg><span data-en="Get on App Store">App Store 下载</span></a>
+        <div class="meta"><span data-en="Mainland China:&amp;nbsp;">中国大陆：</span><a id="ios-link" href="https://testflight.apple.com/join/8YzSZYwx" target="_blank" rel="noopener" data-en="beta version">安装测试版</a></div>
       </article>
       <article class="card platform" data-platform="mac">
         <header><img src="assets/icon-desktop.png" alt=""><div><h3>macOS <span class="tag" data-en="Menu bar">菜单栏</span></h3><div class="kind" data-en="Works in any app">在任何 App 里使用</div></div></header>
@@ -858,6 +854,7 @@ footer .links a { margin-right: 18px; }
         <div class="meta" data-meta="Znkeyboard-for-Windows"></div>
       </article>
     </div>
+    <div class="ios-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.6v.1" stroke-linecap="round"/></svg><span data-en="&lt;b&gt;iPhone in mainland China:&lt;/b&gt; not on the App Store there yet (ICP filing under review). Install TestFlight, then open the beta link in Safari."><b>中国大陆 iPhone 用户：</b>App Store 暂未上架（ICP 备案审批中），请先装 TestFlight，再用 Safari 打开测试版链接；海外 Apple ID 可直接下载。</span></div>
     <p class="keys-note" id="dl-source"></p>
   </div>
 </section>
