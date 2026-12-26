@@ -67,6 +67,7 @@
     <string name="gemini_need_key">Enter your Gemini API key and it is checked right away.</string>
     <string name="gemini_region_unsupported">Gemini isn\'t available where this network connects from. Try another network or region.</string>
     <string name="gemini_recommended_subtitle">Recommended · fast and low cost</string>
+    <string name="gemini_helium_subtitle">Stronger, costs more</string>
     <string name="gemini_recommended_value">%1$s (recommended)</string>
     <string name="translate_to">Translate to</string>
     <string name="language_en">English</string>

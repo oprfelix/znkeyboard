@@ -67,6 +67,7 @@
     <string name="gemini_need_key">填写 Gemini API Key 后会自动验证。</string>
     <string name="gemini_region_unsupported">当前网络所在的地区不支持 Gemini，请换一个网络或地区后再试。</string>
     <string name="gemini_recommended_subtitle">推荐 · 速度快、成本低</string>
+    <string name="gemini_helium_subtitle">更强，费用更高</string>
     <string name="gemini_recommended_value">%1$s（推荐）</string>
     <string name="translate_to">翻译为</string>
     <string name="language_en">英语</string>

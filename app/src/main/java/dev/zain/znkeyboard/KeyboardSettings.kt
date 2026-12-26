@@ -671,7 +671,7 @@ object KeyboardSettings {
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: return default
-        // Gemini offers two Flash-Lite models; any other saved earlier or restored from a backup
+        // Gemini offers two models; any other saved earlier or restored from a backup
         // falls back to the default instead of spending far more per request.
         return if (providerType == AgentProviderType.Gemini && stored !in AgentDefaults.GEMINI_MODELS) default else stored
     }

@@ -289,6 +289,8 @@ internal object AgentChatClient {
     private fun JSONObject.applyReasoningSettings(
         providerSettings: KeyboardSettings.AgentProviderSettings,
     ): JSONObject {
+        // Helium thinks hard unless told otherwise: slower, dearer, and it can use up max_tokens.
+        if (providerSettings.model == AgentDefaults.GEMINI_HELIUM_MODEL) return put("reasoning_effort", "minimal")
         if (providerSettings.reasoningMode == KeyboardSettings.AgentReasoningMode.Off) return this
         return applyOpenAiCompatibleReasoningSettings(providerSettings)
     }
@@ -319,15 +321,18 @@ internal object AgentChatClient {
     fun friendlyError(error: Throwable, chinese: Boolean): String = when (error) {
         is TooLongException -> t(chinese, "文字太长，请分段处理（最多 5000 字）。", "The text is too long; do it in parts (5,000 characters max).")
         is EmptyModelTextException -> t(chinese, "AI 没有返回结果，请再试一次。", "The AI returned nothing. Try again.")
-        is LlmHttpException -> when (error.responseCode) {
+        is LlmHttpException -> if (error.isRegionRefusal()) {
+            t(chinese, "这个 AI 服务不支持你现在所在的地区，请在设置里换一个服务商。", "This AI service isn't available where you are. Choose another in Settings.")
+        } else when (error.responseCode) {
             400 -> if (error.isInvalidKey()) {
                 t(chinese, "API Key 无效（HTTP 400），请在设置里检查。", "The API key is invalid (HTTP 400). Check it in Settings.")
             } else t(chinese, "请求被拒绝（HTTP 400），请检查模型名称。", "The request was rejected (HTTP 400). Check the model name.")
             401, 403 -> t(chinese, "API Key 无效或没有权限（HTTP ${error.responseCode}），请在设置里检查。", "The API key is invalid or not allowed (HTTP ${error.responseCode}). Check it in Settings.")
             404 -> t(chinese, "找不到这个模型或接口地址（HTTP 404），请在设置里检查。", "Model or API address not found (HTTP 404). Check Settings.")
-            402 -> t(chinese, "额度已用完（HTTP 402），请检查账户余额。", "Out of credit (HTTP 402). Check your account.")
-            // Already tried three times (withBusyRetries).
-            429, in 500..599 -> t(chinese, 
+            402 -> t(chinese, "AI 账户余额不足（HTTP 402），请充值后再试。", "Your AI account is out of credit (HTTP 402). Top it up and try again.")
+            // Already tried three times (withBusyRetries), as is a busy provider below.
+            429 -> t(chinese, "请求太频繁，或免费额度已用完（HTTP 429）。请稍后再试，或检查账户额度。", "Too many requests, or the free quota is used up (HTTP 429). Try again later, or check your account.")
+            in 500..599 -> t(chinese, 
                 "AI 服务商暂时繁忙（HTTP ${error.responseCode}），自动重试后仍未成功。请稍后再试，或在设置里换用其他服务商。",
                 "The AI provider is busy (HTTP ${error.responseCode}) and still didn't answer after a few tries. Try again shortly, or switch providers in Settings.",
             )
@@ -341,6 +346,9 @@ internal object AgentChatClient {
     }
     /** Too many requests, or the server failing or overloaded: worth trying again. */
     private fun LlmHttpException.isBusy(): Boolean = responseCode == 429 || responseCode in 500..599
+    /** Google's "User location is not supported for the API use." */
+    private fun LlmHttpException.isRegionRefusal(): Boolean =
+        responseCode in setOf(400, 403) && responseText.contains("location is not supported", ignoreCase = true)
     /** Google answers a wrong key with 400, not 401. */
     private fun LlmHttpException.isInvalidKey(): Boolean =
         responseCode == 400 && ("API_KEY_INVALID" in responseText || responseText.contains("api key", ignoreCase = true))

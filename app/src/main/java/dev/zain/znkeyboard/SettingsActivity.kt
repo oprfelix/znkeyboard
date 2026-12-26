@@ -1301,7 +1301,7 @@ private fun ModelSelectorField(
     }
 }
 
-/** Gemini model picker: the two Flash-Lite models, as on iOS, the recommended one first. */
+/** Gemini model picker: the two offered, as on iOS, the recommended one first. */
 @Composable
 private fun GeminiModelSelector(
     listing: ModelListing,
@@ -1314,8 +1314,9 @@ private fun GeminiModelSelector(
 
     val recommended = AgentDefaults.DEFAULT_GEMINI_MODEL
     val recommendedSubtitle = stringResource(R.string.gemini_recommended_subtitle)
+    val heliumSubtitle = stringResource(R.string.gemini_helium_subtitle)
     val items = AgentDefaults.GEMINI_MODELS.map { id ->
-        PickerItem(id = id, title = id, subtitle = if (id == recommended) recommendedSubtitle else null)
+        PickerItem(id = id, title = id, subtitle = if (id == recommended) recommendedSubtitle else heliumSubtitle)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -63,7 +63,7 @@ ZnKeyboard learns how *your* thumbs actually hit each key and decodes every tap 
 
 ### ✍️ AI rewrite assistant ("agent mode")
 - Rewrite, polish, or restructure the text in the current field with one tap, then review the result before it replaces anything.
-- **Three providers:** **DeepSeek** (address built in, `deepseek-flash` by default); **Google Gemini** with a built‑in endpoint and a model picker limited to Flash‑Lite 2.5 and newer (recommended `gemini-3.5-flash-lite`; the list is loaded live with your key), so a rewrite never runs on a model that costs many times more; or **OpenAI compatible**, with your own base URL and model for OpenAI, OpenRouter, a local server, …. Each provider keeps its own key and model. Reasoning stays off for Gemini and is adjustable for the others.
+- **Three providers:** **DeepSeek** (address built in, `deepseek-flash` by default); **Google Gemini** (address built in; `gemini-3.5-flash-lite` by default, or the stronger, dearer `gemini-helium`); or **OpenAI compatible**, with your own base URL and model for OpenAI, OpenRouter, a local server, …. Each provider keeps its own key and model. Reasoning stays at its minimum for Gemini and is adjustable for the others.
 - **App‑aware prompts:** rewrites adapt to where you are typing — e.g. a WhatsApp profile that keeps a natural chat tone.
 - **Structured, safe output:** the model is constrained to a JSON `{ "text": ... }` contract, with optional reasoning modes for compatible models.
 - Encrypted key storage via the Android Keystore.
